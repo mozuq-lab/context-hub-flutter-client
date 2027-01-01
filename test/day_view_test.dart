@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/happened.dart' show happenedOf;
+import 'package:context_hub_client/core/models.dart' show hubToday;
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/look/buttons.dart';
@@ -145,38 +147,35 @@ void main() {
       '同期とバックアップを分けるにはどうする？',
       '会議で配布方法を決めた',
     ]);
-    final happened = memo.inputs[3];
-    expect(happened.recordedOn, '2026-09-16');
-    expect(memo.inputs[1].projects, [projectId]);
-    expect(memo.inputs.first.recordedOn, isNull);
     // 実際に書いた日には数えない。
+    expect(hubToday(happenedOf(memo.inputs[3].root)!.recordedAt), '2026-09-16');
     expect(repo.dayView('2026-09-16').inputs, isEmpty);
-    expect(memo.previous, isNull);
-    expect(memo.next, '2026-11-20');
 
     final routine = repo.dayView('2026-11-20');
-    expect(routine.routines.map((r) => (r.text, r.due, r.place)).toList(), [
-      ('サンプルの検索を確認する。', '2026-11-27', 'AI Context Hub'),
+    expect(routine.routines.map((r) => (r.text, r.due, r.scope)).toList(), [
+      ('サンプルの検索を確認する。', '2026-11-27', projectId),
     ]);
     expect(repo.dayView('2026-11-21').routines, isEmpty);
     expect(repo.dayView('2026-11-22').routines, isEmpty);
 
     final closed = repo.dayView('2026-11-24');
-    expect(
-      closed.done.map((d) => (d.scope, d.text, d.item?.key)).toList(),
-      [
-        (projectId, 'サンプルの検索を確認する。', nextKey),
-        (projectId, '今は一覧にない項目', null),
-      ],
-    );
+    expect(closed.done.map((d) => (d.scope, d.text, d.item?.key)).toList(), [
+      (projectId, 'サンプルの検索を確認する。', nextKey),
+      (projectId, '今は一覧にない項目', null),
+    ]);
     expect(closed.close?.note, '見積もりの返事を確かめる');
-    expect(closed.previous, '2026-11-23');
     expect(repo.dayView('2026-11-23').weeklyReview, isTrue);
 
-    // 記録のない日も開け、前後の記録のある日を示す。
+    // 記録のない日も開ける。
     final empty = repo.dayView('2026-10-01');
-    expect(empty.isEmpty, isTrue);
-    expect((empty.previous, empty.next), ('2026-09-14', '2026-11-20'));
+    expect([...empty.inputs, ...empty.done, ...empty.routines], isEmpty);
+    expect((empty.close, empty.weeklyReview), (null, false));
+    expect(repo.dayDates, [
+      '2026-09-14',
+      '2026-11-20',
+      '2026-11-23',
+      '2026-11-24',
+    ]);
 
     expect(repo.dayCounts('2026-11'), {
       '2026-11-20': 1,
@@ -263,29 +262,28 @@ void main() {
     );
     // 2つとも片付けてから、片方を取り消す。
     List<String> rounds(String undone, {required List<String> order}) => [
-      for (final r
-          in HubRepository(
-            fixture({
-              ...fixtureFiles(),
-              ...Map.fromEntries([
-                for (final (i, text) in order.indexed) ...[
-                  schedule(
-                    1 + i,
-                    text,
-                    '2026-11-20',
-                    event: 'REQ-01KAXQZ000000000000000000$i',
-                  ),
-                  schedule(3 + i, text, '2026-11-27'),
-                ],
-                schedule(
-                  5,
-                  undone,
-                  '2026-11-20',
-                  event: 'answer-undo:OCC-01KAXQZ0000000000000000003',
-                ),
-              ]),
-            }),
-          ).dayView('2026-11-20').routines)
+      for (final r in HubRepository(
+        fixture({
+          ...fixtureFiles(),
+          ...Map.fromEntries([
+            for (final (i, text) in order.indexed) ...[
+              schedule(
+                1 + i,
+                text,
+                '2026-11-20',
+                event: 'REQ-01KAXQZ000000000000000000$i',
+              ),
+              schedule(3 + i, text, '2026-11-27'),
+            ],
+            schedule(
+              5,
+              undone,
+              '2026-11-20',
+              event: 'answer-undo:OCC-01KAXQZ0000000000000000003',
+            ),
+          ]),
+        }),
+      ).dayView('2026-11-20').routines)
         r.text,
     ];
     for (final order in [

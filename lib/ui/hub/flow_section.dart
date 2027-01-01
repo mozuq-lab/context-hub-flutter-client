@@ -216,7 +216,7 @@ class PairBarChart extends StatelessWidget {
   }
 }
 
-/// 増えた・片付けたの推移（本体の90_system/item-flow.json）を、ふりかえりとプロジェクトの画面に出す。
+/// 増えた・片付けたの推移（本体の90_system/item-flow.json）を、「この7日間」とプロジェクトの画面に出す。
 extension HubFlow on HubViewState {
   /// プロジェクト[scope]の推移。畳んでおき、残りが増え続けているときだけ、見出しでそう伝える。
   Widget? flowFold(String scope) {

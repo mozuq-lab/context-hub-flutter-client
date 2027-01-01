@@ -164,9 +164,6 @@ class NextList {
   /// 見出しの件数。
   int get count => counts.values.fold(0, (sum, n) => sum + n);
 
-  /// 「いつかやる」へ移した行の数。
-  int someday = 0;
-
   /// 絞り込みに合った行の数（上限で畳む前）。
   int matched = 0;
 
@@ -494,10 +491,7 @@ NextList nextListOf(
     for (final entry in project.entriesWithSource(section)) {
       order++;
       final item = items[entry.itemKey];
-      if (item != null && item.someday) {
-        list.someday++;
-        continue;
-      }
+      if (item != null && item.someday) continue;
       if (split && item != null && !nextMarked(item, picked)) {
         if (next) {
           if (!settled(project.id, item.inputId, item.text, item.key)) {
@@ -596,10 +590,7 @@ NextList nextListOf(
     for (final item in repo.unassignedItems) {
       if (!item.action || item.resolved) continue;
       order++;
-      if (item.someday) {
-        list.someday++;
-        continue;
-      }
+      if (item.someday) continue;
       if ((!item.waiting || item.promised || item.delegated) &&
           !reported(item)) {
         own++;

@@ -176,11 +176,12 @@ void main() {
       'AIが関連',
       'ブラウザで',
     ];
-    // 画面には出さず、本体と同じ書式で書く文（AIに渡す文章と、保存するメモの問答の記録）。
+    // 画面には出さず、本体と同じ書式で書く文（AIに渡す文章と、保存するメモの問答の記録）と、本体の文を見分けるための文。
     const kept = {
       'lib/core/repository.dart': ['作業要約'],
       'lib/core/repository/search.dart': ['AI推定', '望む結果'],
       'lib/core/guided/output.dart': ['選んで深掘り'],
+      'lib/ui/review/row_labels.dart': ['再読込'],
     };
     final comment = RegExp(r'(^|\s)//.*$'),
         literals = [

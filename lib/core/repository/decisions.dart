@@ -24,7 +24,7 @@ extension HubRepositoryDecisions on HubRepository {
       decisions?.projects[projectId];
 
   /// この未解決に今出す「前に決めています」。片付けた・一覧を書いた後に置き場が変わった項目と、
-  /// 返事（考え直す・別の問い）を依頼済みの組には出さない（依頼済みは[decisionReplyRequestIdFor]で示す）。
+  /// 返事（考え直す・別の問い）を依頼済みの組には出さない（依頼済みは[decisionReplyRequestFor]で示す）。
   DecisionRepeat? decisionRepeatFor(String projectId, NowItemRef item) {
     if (item.section != 'open' || item.resolved || item.someday) {
       return null;

@@ -91,7 +91,7 @@ extension HubWeekReview on HubViewState {
             for (final group in _groups(step, checks, null)) ...group.ids,
         ];
 
-  /// 「見直す」の全体。[list]は、行の描き方を決める値。
+  /// 「見直す」の全体。[frame]は、並べる列の寸法。
   Widget? weekReview(WeekChecks checks, ColumnFrame frame) {
     if (!weekReviewed) return null;
     final look = HubLook.of(context),

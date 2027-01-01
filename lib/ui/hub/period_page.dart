@@ -325,10 +325,8 @@ extension HubPeriods on HubViewState {
   );
 
   /// 節の見出し。
-  Widget _head(String name, String title, {int? count, String? note}) =>
-      nextInset(
-        HubSection(title, key: Key('period-$name'), count: count, note: note),
-      );
+  Widget _head(String name, String title, {int? count}) =>
+      nextInset(HubSection(title, key: Key('period-$name'), count: count));
 
   /// 終えたプロジェクト・越えた節目・閉じた目標。
   Widget _marks(PeriodView view, ColumnFrame frame) {

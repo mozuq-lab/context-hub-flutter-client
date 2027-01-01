@@ -580,11 +580,7 @@ extension HubIntake on HubViewState {
     );
   }
 
-  // ---- 取り消し・保存を確かめていない操作 ----
-
-  /// この端末が保存した、まだ受け取られていない依頼を取り消す（受け付けられなかった依頼は片付ける）。
-  Future<void> withdrawRequest(IntakeStatus status) =>
-      withdrawOne(context, c, status);
+  // ---- 保存を確かめていない操作 ----
 
   /// 保存を確かめていない操作。確かめ直すか、依頼のファイルがないと確かめられていれば、破棄できる。
   Widget _unsure(CaptureResult result) {

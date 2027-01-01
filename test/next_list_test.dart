@@ -171,7 +171,6 @@ void main() {
     expect(texts(list.routines), ['毎日の定例']);
     expect(texts(list.resting), ['休ませている']);
     expect(texts(list.projects.single.rows), ['ふつうの行動']);
-    expect(list.someday, 1);
     // 連絡待ちと「いつかやる」は件数に入れない。
     expect(list.count, seeds.length - 3);
     // 日の帯には、待っているものと休ませている項目を除く、期日のある行を出す。過ぎたものは今日に含める。

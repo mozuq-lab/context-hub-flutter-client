@@ -4,24 +4,28 @@
 
 ## 「書く」「記録」「プロジェクト」（2027-01-01）
 
-- `test/write_page_test.dart`・`test/draft_test.dart`・`test/capture_test.dart`・`test/action_add_test.dart`・`test/guided_widget_test.dart`で確認: 「書く」の3つの書き方（メモ・やること・AIと考える）を、書いた文とプロジェクトのまま切り替えられること、保存できたら面を閉じ、案内の「取り消す」で書いた文が元の所（「書く」・「書き直す」・下書き）へ戻ること、保存できなければ閉じずに訳を出すこと、続けて足した行のうち足せなかった行だけが残ること、書きかけを残さない設定では閉じる前に聞くこと、「AIと考える」の問い・答え・まとめ・続きから。
-- `test/send_written_test.dart`で確認: 書く欄のある小さな画面（懸念・目標・節目・数字・人・手順・資料など20種類）で、送れなかったら訳を添えて同じ内容で開き直すこと、画面を移った・Vaultが変わった・端末の「戻る」で閉じたときに書いた文を残すこと、取り消すと次に開いたときに戻ること、ほかの端末で先に変わっていたら、書き直した所だけを今の内容に重ねること、保存を確かめていない操作が残っていれば、書く前に知らせること。
-- `test/memo_edit_test.dart`・`test/pending_memos_test.dart`で確認: メモの編集も「書く」と同じ面で、直しかけの文が閉じても残ること、保存すると案内から取り消せること、直しているあいだに別の端末で直されたら、閉じずに知らせること。
-- `test/candidates_page_test.dart`・`test/review_widget_test.dart`・`test/review_markdown_test.dart`・`test/scoped_widget_test.dart`・`test/policy_views_test.dart`・`test/proposal_requests_test.dart`で確認: 候補の一覧の分け方と、行に添える短い語・印、詳細の答えを1回押すと送り、取り消すと選んだ場所のまま戻ること、送った直後に続けて押した分が「取り消す」や「使うのをやめる」に当たらないこと、使う場所を「確認」と詳細で引き継ぐこと、ほかの端末から届いた答え・受け付けられなかった答え・受け取られた答えの出し方、編集したメモはいちばん新しい文を出すこと、4通りの幅と文字の大きさで、どの種類の候補もはみ出さないこと。
+- `test/write_page_test.dart`・`test/write_drafts_test.dart`・`test/draft_test.dart`・`test/action_add_test.dart`で確認: 「書く」の3つの書き方（メモ・やること・AIと考える）を、書いた文とプロジェクトのまま切り替えられること、保存できたら面を閉じ、案内の「取り消す」で書いた文が「書く」に戻ること（取り消した直後にアプリが終わっても残ること）、保存できなければ閉じずに訳を出すこと、続けて足した行のうち足せなかった行だけが残り、途中でアプリが終わっても、足した行をもう一度出さないこと、書きかけを残さない設定では閉じる前に聞くこと。書きかけを端末から読めない・端末に書けない・多すぎて残しきれない・つなぐと長すぎるときは、書いた文を黙って捨てず、別に残すか、知らせること。
+- `test/write_page_test.dart`・`test/guided_widget_test.dart`で確認（Claude APIは偽物）: 「AIと考える」の問い・答え・まとめ・続きから。書きかけた答えと選びかけたものが、閉じても、アプリが終わっても戻ること、1つ前へ戻って答えを直せること、確かめている間に資料の中身が変わったら、見せていない資料を送らないこと、マウスを使わずに、始めてから保存まで進められること。
+- `test/send_written_test.dart`で確認: 書く欄のある小さな画面（現在地・懸念・目標・節目・数字・人・手順・資料など22種類）で、送れなかったら訳を添えて同じ内容で開き直すこと、×と「戻る」では、書いたことを消してよいかを聞くこと、取り消すと、その文が次に開いたときに戻ること、送るのを待つ間にVaultが切り替わったら送らず、元のVaultで開いたときに戻すこと、保存を確かめていない操作が残っていれば、書く前に知らせること。残した文は、アプリを閉じるまで戻せること（端末のファイルには残さない）。
+- `test/rewrite_elsewhere_test.dart`で確認: 書いている間に、ほかの端末で先に変わっていたら、書き直した所だけを今の内容に重ねること（懸念・目標・節目・数字・手順・資料・進み具合・任せる相手・返事待ち・頼まれたこと・選択肢・期日と見直す日・札と領域の一覧）、重ねられないもの（AIからの質問への答え・月のひとこと）は、今の文を示してから送り直すこと。
+- `test/memo_edit_test.dart`・`test/pending_memos_test.dart`で確認: メモの編集も「書く」と同じ面で、直しかけの文が閉じても残ること、保存すると案内から取り消せること、直している間に別の編集が届いたら、直した文を残したまま知らせること。「記録」と、「今日」の「最近のメモ」から開いたメモは、受け取り前でも編集できること。
+- `test/candidates_page_test.dart`・`test/review_widget_test.dart`・`test/review_markdown_test.dart`・`test/scoped_widget_test.dart`・`test/policy_views_test.dart`・`test/proposal_requests_test.dart`で確認: 候補の一覧の分け方と、行に添える短い語・印、詳細の答えを1回押すと送り、取り消すと選んだ場所のまま戻ること、読み込みを待つ間にVaultが切り替わったら、切り替えた先へ答えを送らないこと、使う場所を「確認」と詳細で引き継ぐこと、ほかの端末から届いた答え・受け付けられなかった答え・受け取られた答えの出し方、編集したメモはいちばん新しい文を出すこと、4通りの幅と文字の大きさで、どの種類の候補もはみ出さないこと。
 - `test/shelf_page_test.dart`・`test/reference_shelf_test.dart`・`test/hub_image_test.dart`・`test/attachments_test.dart`で確認: 資料の画面で、自分で資料にしたものとAIが見つけたものを分けて並べること、行を押すともとのメモ・リンク・ファイルと操作が出ること、名前を変える・外す・戻す依頼と取り消し、もとのメモが届いていない資料の出し方、小さな画像、7通りの幅と文字の大きさではみ出さないこと。
 - `test/guided_settings_test.dart`・`test/guided_widget_test.dart`で確認: 「AIの設定」で、キーは書くまで、上限は変えるまで保存を押せないこと、結果を押したところのすぐ下に出すこと、キーを消す前に聞くこと、モデル・考える深さ・上限を端末に残せなかったら知らせること、7通りの幅と文字の大きさではみ出さないこと。
-- `test/guide_test.dart`・`test/tags_test.dart`・`test/write_page_test.dart`で確認: 「?」の画面で、その画面の説明が1つだけなら開いて見せること、言葉で絞り込んでも説明を開いても、面の大きさと欄の場所が変わらず、言葉を替えると先頭から見せること、キーボードのTabは場面ごとに1回止まり、中は矢印で移ること、タグを選ぶ画面での絞り込みと選び直し。長いダイアログと「書く」の面で、Tabが、下に隠れた続きまで回ってから下のボタンへ移ること（前は、隠れた続きを飛ばしてボタンへ移っていた）。
-- `test/record_list_test.dart`・`test/records_page_test.dart`・`test/record_view_test.dart`で確認: 「記録」の1つの一覧に何をどの日付で並べるか、種類・プロジェクト・期間・タグ・日での絞り込み、語での検索と当たった所、月ごとの折りたたみ、カレンダー、選んだ1件の中身と操作（編集・続き・文脈かご・分ける・抜き書き・また読む日）、1画面に広げること。
-- `test/project_page_test.dart`・`test/records_projects_test.dart`で確認: プロジェクトの一覧と画面の並び、現在地とまだ決めていないこと、このプロジェクトについて（どうなったら終わりか・節目・数字・懸念・決めたこと・方針・資料）、休んでいる・終わった・統合したプロジェクトの出し方。
-- `test/week_view_test.dart`・`test/week_checks_test.dart`・`test/week_page_test.dart`・`test/weekly_review_test.dart`で確認: 「この7日間」の表と気づき、「見直す」の段ごとの中身と「見た」の印、終えたと送る件数。
-- `test/period_view_test.dart`・`test/period_page_test.dart`・`test/periods_test.dart`で確認: 月と年のふりかえりの数え方と、ひとこと。
-- `test/person_view_test.dart`・`test/person_page_test.dart`・`test/people_test.dart`・`test/project_tools_test.dart`で確認: 人の画面（次に話すこと・頼んだこと・頼まれたこと・名前の出る記録）と、文脈かご。
-- `test/item_pane_test.dart`・`test/item_ops_test.dart`・`test/item_detail_test.dart`・`test/someday_page_test.dart`・`test/intake_page_test.dart`で確認: 別の画面だった項目の詳細・「いつかやる」・送ったものの中身が、行を押すと出る欄（狭い画面では下から出る面）に出て、前と同じ操作ができること。
-- `test/pending_memos_test.dart`・`test/today_page_test.dart`で確認: 「今日」とプロジェクトの「最近のメモ」も同じ欄に開き、反映を待つ間も編集・取り消しができること。
-- `test/app_steps_test.dart`で確認: 端末で動かす検査（`integration_test/`）の画面の手順が、Macと電話の画面で通ること。前の画面のままだった手順を書き直し、手順を`test/app_steps.dart`にまとめた。
-- `test/layout_sweep_test.dart`で、書く面と小さな画面、記録・この7日間・月と年・人・文脈かご・いつかやる・送ったものの一覧と、それぞれの右の欄を、4通りの幅と文字の大きさで開き、はみ出しがないことを確認。
-- `test/guide_test.dart`・`test/docs_links_test.dart`・`test/ui_wording_test.dart`で確認: 使い方の説明の形とリンク、画面の文に前の呼び名が残っていないこと。説明の中の画面の言葉は、アプリの文字列と1つずつ照らし合わせた。
-- 架空のサンプルで、Mac（1280×832・960×800）とAndroid（390×844・横向き・タブレット）の大きさの画面を、同梱の書体と明るい・暗い表示、文字1.6倍で描き出し、崩れがないことを目で確かめた（実機ではなく、テストの描画）。
+- `test/guide_test.dart`・`test/tags_test.dart`で確認: 「?」の画面で、その画面の説明が1つだけなら開いて見せること、言葉で絞り込んでも説明を開いても、欄の場所が変わらず、言葉を替えると先頭から見せること、タグを選ぶ画面での絞り込みと選び直し。
+- `test/record_list_test.dart`・`test/records_page_test.dart`・`test/record_view_test.dart`で確認: 「記録」の1つの一覧に何をどの日付で並べるか、種類・プロジェクト・期間・タグ・日での絞り込みと、その組み合わせ方、語での検索と当たった所、いまの状態（次の一手・決めていないこと・現在地・プロジェクト・人）、月ごとの折りたたみ、カレンダー、選んだ1件の中身、タグから絞り込んだ後に読んでいた所へ戻ること、AIに聞く欄の書きかけと送り方、編集の反映を待つ間も、絞り込みに残って操作が続けられること。
+- `test/project_page_test.dart`・`test/records_projects_test.dart`で確認: プロジェクトの一覧（進行中・止まっているもの・休んでいるもの・目標）と、画面の並び、現在地、節目、決めたこと、手がかり、数字、前回から増えた項目、「いつかやる」へ置いた項目、「…」で開く「このプロジェクトについて」の面。画面に並ぶ方針は`test/policy_views_test.dart`、懸念は`test/concerns_looking_back_test.dart`で確認。
+- `test/week_view_test.dart`・`test/week_checks_test.dart`・`test/week_page_test.dart`・`test/weekly_review_test.dart`で確認: 「この7日間」の表と片付けたこと、「見直す」の段ごとの中身と「見た」の印、最後に「見直した」を残すこと。
+- `test/period_view_test.dart`・`test/period_page_test.dart`・`test/periods_test.dart`で確認: 月と年のふりかえりの数え方、期間の移り方、ひとこと。
+- `test/person_view_test.dart`・`test/person_page_test.dart`・`test/people_test.dart`で確認: 人の画面（頼まれていること・次に話すこと・返したこと・名前の出る記録）と、人の登録。`test/bundle_widget_test.dart`で確認: 文脈かご。
+- `test/item_pane_test.dart`・`test/item_ops_test.dart`・`test/item_detail_test.dart`・`test/someday_page_test.dart`・`test/intake_page_test.dart`で確認: 別の画面だった項目の詳細・「いつかやる」・送ったものの中身が、行を押すと出る欄（狭い画面では下から出る面）に出て、手順を進める・文を直す・元に戻す・取り消す・片付ける操作と、「ほか」の操作を選べること。
+- `test/press_guard_test.dart`・`test/today_page_test.dart`・`test/week_page_test.dart`・`test/candidate_decline_test.dart`・`test/candidates_page_test.dart`で確認: 続けて押したとき、押した後に替わって出た別の操作や、位置のずれた別の行を受けないこと（EnterとSpaceも同じ）、同じ名前のボタンと、別の所のボタンは続けて押せること。
+- `test/focus_on_top_test.dart`・`test/focus_reach_test.dart`・`test/shortcuts_test.dart`・`test/write_page_test.dart`で確認: キーボードで開いた画面にそのまま書け、閉じると押したところへ戻ること、主な画面のどの区画にもTabで止まれて、止まったところが見えること、「書く」の面では、下に隠れた続きまで回ってから下のボタンへ移ること、Macの⌘Return・Esc・メニュー。
+- `test/read_again_test.dart`で確認: 一時的にVaultを読めなかった後でも、読めるようになっていれば、送る前に読み直して送れること。
+- `test/app_steps_test.dart`で確認: 端末で動かす検査（`integration_test/`）の画面の手順が、Macと電話の大きさの画面で通ること。前の画面のままだった手順を書き直し、手順を`test/app_steps.dart`にまとめた。
+- `test/layout_sweep_test.dart`で、はみ出しがないことを確認: 主な画面と、プロジェクト・人・月などの画面は7通り、次の一手の行の中身・書く面・「確認」のカード・「送ったものの一覧」の中身・「記録」の1件の中身と探す欄は4通り、項目とプロジェクトの操作から開く小さな画面は、狭い幅の2通りと、低い画面の3通りの、幅と文字の大きさ。キーボードを出しても、書いている欄が見えること（2通り）。
+- `test/guide_test.dart`・`test/docs_links_test.dart`・`test/ui_wording_test.dart`で確認: 使い方の説明の形とリンク、画面の文と説明に、前の呼び名が残っていないこと。説明の中で「」に入れた画面の言葉がアプリの文字列にあることは、道具で照らし合わせ、数や例の入るものは目で確かめた（テストには残していない）。
+- 架空のサンプルで、Mac（1280×832・960×800）とAndroid（390×844・横向き・タブレット）の大きさの画面を、同梱の書体と明るい・暗い表示、文字1.6倍で描き出し、崩れがないことを目で確かめた（実機ではなく、テストの描画。その後に足した知らせの一部は、描き出していない）。
 - Linux上のFlutter 3.47.9で静的解析の指摘なし。`flutter test`の全件が成功。
 - 未検証: Mac・Android・iPadの実機での見え方と操作、VoiceOver・TalkBackでの実際の読み上げ、日本語入力の変換中のキー、画面のキーボードを出したときの実際の高さ、Macのファイルを選ぶ画面が日本語で出ること（`Info.plist`の変更。ビルドだけを確かめています）、`integration_test/`の端末での実行、本体から届く実際のデータの量での速さ。
 

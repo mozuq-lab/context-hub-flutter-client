@@ -25,7 +25,6 @@ class HubSelect<T> extends StatefulWidget {
     this.icon,
     this.expand = false,
     this.widest = 184,
-    this.focusNode,
   });
 
   /// 何を選ぶ欄か（読み上げに使う）。
@@ -45,7 +44,6 @@ class HubSelect<T> extends StatefulWidget {
 
   /// 文字が標準の大きさのときの、いちばん広い幅。
   final double widest;
-  final FocusNode? focusNode;
 
   /// 印と文の間・文の右の下向きの印・左右の余白。
   static const _gap = 8.0, _arrow = 14.0, _edge = 11.0;
@@ -66,9 +64,7 @@ class HubSelect<T> extends StatefulWidget {
 }
 
 class _HubSelectState<T> extends State<HubSelect<T>> {
-  FocusNode? _own;
-  FocusNode get _node =>
-      widget.focusNode ?? (_own ??= FocusNode(debugLabel: 'select'));
+  final _node = FocusNode(debugLabel: 'select');
   bool _focused = false;
 
   void _moved() => setState(() => _focused = _node.hasFocus);
@@ -80,18 +76,8 @@ class _HubSelectState<T> extends State<HubSelect<T>> {
   }
 
   @override
-  void didUpdateWidget(HubSelect<T> old) {
-    super.didUpdateWidget(old);
-    if (old.focusNode == widget.focusNode) return;
-    (old.focusNode ?? _own)?.removeListener(_moved);
-    _node.addListener(_moved);
-    _focused = _node.hasFocus;
-  }
-
-  @override
   void dispose() {
-    _node.removeListener(_moved);
-    _own?.dispose();
+    _node.dispose();
     super.dispose();
   }
 
