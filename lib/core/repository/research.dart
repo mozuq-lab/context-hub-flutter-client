@@ -176,6 +176,7 @@ extension HubRepositoryResearch on HubRepository {
           tools: tools,
           model: j['model'] is String ? j['model'] as String : null,
           error: j['error'] is String ? j['error'] as String : null,
+          source: j['source'] is String ? j['source'] as String : '',
         );
       } catch (_) {
         _problem(e.key);

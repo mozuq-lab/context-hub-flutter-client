@@ -151,6 +151,7 @@ extension _CaptureForm on _CaptureDialogState {
       ),
     ),
     _tagSuggestions(),
+    _researchNote(context),
     _splitButton(),
     if (_related.isNotEmpty && _showRelated && !locked) _relatedBox(),
     fieldGap,

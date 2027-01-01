@@ -19,6 +19,9 @@ const researchTitleChars = 60,
 /// 資料として保存するメモの本文の上限（UTF-16の単位。メモの入力の上限と同じ）。
 const researchMemoMaxChars = 8000;
 
+/// 本体が、メモから頼んだ依頼の記録（`source`）に付ける出典（本体の`MEMO_RESEARCH_SOURCE`）。
+const memoResearchSource = 'memo';
+
 /// 調べてまとめるの状態（本体のresearchStatuses）。
 const researchStatusLabels = {
   'pending': '調べ待ち',
@@ -86,8 +89,15 @@ class ResearchResult {
     this.tools,
     this.model,
     this.error,
+    this.source = '',
   });
   final String id, status, question, title, report;
+
+  /// 依頼の出典（本体の記録の`source`）。メモの最初の印から頼んだものは[memoResearchSource]。
+  final String source;
+
+  /// メモの最初の印から頼んだ依頼か。
+  bool get fromMemo => source == memoResearchSource;
   final String? project, requestId, model, error;
 
   /// 記録との突き合わせができなかった理由。できた・しなかったときはnull。

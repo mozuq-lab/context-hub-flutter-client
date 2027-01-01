@@ -148,8 +148,12 @@ class RefusedMemo {
     this.reference = false,
     this.referenceTitle,
     this.fileName,
+    this.noResearch = false,
   });
   final String requestId, text;
+
+  /// 最初に「調べて:」などの印を付けたメモを、「調べてまとめる」に頼まないと選んでいたか（`research: false`）。
+  final bool noResearch;
 
   /// 選んでいたプロジェクト・いつのことか・資料の名前・添えていたファイルの名前（選んでいなければnull）。
   /// 日付を選んでいないメモを、書いた日より後に書き直すときは、書いた日のこととする（送り直した日のことにしない）。

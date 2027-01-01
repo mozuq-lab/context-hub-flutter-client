@@ -18,6 +18,7 @@ class WritingDraft {
     this.reference = false,
     this.referenceTitle,
     this.attachmentName,
+    this.noResearch = false,
     required this.updatedAt,
   });
   final String text, kind;
@@ -33,6 +34,9 @@ class WritingDraft {
   /// 選んでいたファイルの名前。ファイルそのものは端末の参照で、アプリを閉じると使えないため、
   /// 戻したときに選び直してもらう案内にだけ使う。
   final String? attachmentName;
+
+  /// 最初に「調べて:」などの印を付けたメモを、「調べてまとめる」に頼まないと選んでいたか。
+  final bool noResearch;
 
   /// 作業記録の下書きから書いている場合、書き始めたときの下書きhash。
   final String? gitDraftHash;
@@ -55,6 +59,7 @@ class WritingDraft {
     if (reference) 'r': true,
     if (referenceTitle != null) 'rt': referenceTitle,
     if (attachmentName != null) 'an': attachmentName,
+    if (noResearch) 'nr': true,
     'at': updatedAt.toUtc().toIso8601String(),
   };
 
@@ -63,7 +68,7 @@ class WritingDraft {
     final text = value['t'], kind = value['k'], at = value['at'];
     final project = value['p'], hash = value['g'], op = value['o'];
     final happened = value['h'], reference = value['r'], title = value['rt'];
-    final attachment = value['an'], rest = value['w'];
+    final attachment = value['an'], rest = value['w'], noResearch = value['nr'];
     if (text is! String ||
         text.length > DraftStore.maxChars ||
         !['memo', 'work-summary'].contains(kind) ||
@@ -79,6 +84,7 @@ class WritingDraft {
         (happened != null &&
             (happened is! String || !happenedOnPattern.hasMatch(happened))) ||
         (reference != null && reference != true) ||
+        (noResearch != null && noResearch != true) ||
         (title != null && (title is! String || title.length > 1000)) ||
         (attachment != null &&
             (attachment is! String || attachment.length > 1000))) {
@@ -95,6 +101,7 @@ class WritingDraft {
       reference: reference == true,
       referenceTitle: reference == true ? title as String? : null,
       attachmentName: reference == true ? attachment as String? : null,
+      noResearch: noResearch == true,
       updatedAt: DateTime.parse(at),
     );
   }

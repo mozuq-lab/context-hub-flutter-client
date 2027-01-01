@@ -113,6 +113,7 @@ final guideNeeds = <String, bool Function(IntakeFeatures)>{
   'questionAnswers': (f) => f.questionAnswers,
   'repeat': (f) => f.repeat,
   'research': (f) => f.research,
+  'memoResearch': (f) => f.memoResearch,
   'revisits': (f) => f.revisits,
   'someday': (f) => f.someday,
   'steps': (f) => f.steps,

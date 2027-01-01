@@ -6,7 +6,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'capture_test.dart' show TempAccess, location, draft;
 
-Future<void> check(CaptureDraft draft) async {
+Future<void> check(CaptureDraft draft, {List<String>? researchQuestions}) async {
   final access = TempAccess();
   await access.init();
   try {
@@ -19,6 +19,8 @@ Future<void> check(CaptureDraft draft) async {
         'project': draft.project,
         'meta': ?draft.meta,
         'happenedOn': ?draft.happenedOn,
+        'research': ?draft.research,
+        'researchQuestions': ?researchQuestions,
       }),
     );
     final result = await Process.run('node', [
@@ -63,6 +65,25 @@ void main() {
         project: s.project,
         meta: guidedMeta(s),
       ),
+    );
+  });
+  test('最初に「調べて:」の印を付けたメモは、調べ待ちの依頼にもなる。「調べない」を選ぶと、メモだけを受領する', () async {
+    await check(
+      CaptureDraft(
+        operationId: '66666666-2222-4333-8444-555555555555',
+        text: '調べて: 小さなUPSの選び方',
+        project: draft.project,
+      ),
+      researchQuestions: ['小さなUPSの選び方'],
+    );
+    await check(
+      CaptureDraft(
+        operationId: '77777777-2222-4333-8444-555555555555',
+        text: '調べて: 小さなUPSの選び方',
+        project: draft.project,
+        research: false,
+      ),
+      researchQuestions: [],
     );
   });
   test('出来事の日付を付けたメモを、本体が出来事の日付と記録日時を分けて受領する', () async {

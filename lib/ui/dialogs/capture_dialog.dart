@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../app/controller.dart';
 import '../../core/happened.dart';
 import '../../core/intake_features.dart' show unassignedScope;
+import '../../core/memo_research.dart';
 import '../../core/memo_splits.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
@@ -37,6 +38,7 @@ part 'capture/drafts.dart';
 part 'capture/form.dart';
 part 'capture/happened.dart';
 part 'capture/related.dart';
+part 'capture/research_note.dart';
 part 'capture/split.dart';
 part 'capture/submit.dart';
 part 'capture/tags.dart';
@@ -190,6 +192,9 @@ class _CaptureDialogState extends State<CaptureDialog> {
   bool reference = false;
   final referenceTitle = TextEditingController();
 
+  /// 最初に「調べて:」などの印を付けたメモを、本人が「調べてまとめる」に頼まないと選んだか（メモとしてだけ保存する）。
+  bool _researchOff = false;
+
   /// メモに添えるファイル（端末で選んだもの。名前は本体の規則で整えたもの）。ファイルを添えたメモは資料として保存する。
   PickedAttachment? attachment;
 
@@ -301,6 +306,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
         : '';
     attachment = null;
     _lostAttachment = null;
+    _researchOff = widget.refused?.noResearch ?? false;
     if (widget.refused case final refused?) {
       if (_canBackdate) {
         validHappenedOn(refused.happenedOn, maxDays: _maxBackdateDays)

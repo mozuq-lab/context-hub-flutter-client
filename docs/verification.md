@@ -2,6 +2,14 @@
 
 2026-11-01。架空サンプル・一時Vault・専用エミュレーターを使用した確認結果です。実Vault・実モデル・Gateway・同期サービスへの接続や設定反映は含みません。
 
+## メモから「調べてまとめる」を頼む（2027-01-01）
+
+- 本体の固定参照を、アプリで書いたメモも印で依頼にする直しを加えた本体のブランチ（mozuq-lab/context-hub の `claude/project-thread-j8vktp`）のコミット（`7c3f144`。本体PR #123。取り込み後はmainの取り込みコミットへ付け替える）へ進めた。途中の本体の変更（`project_current_draft`・`screen-state.json`）に合わせて、読取fixtureを再生成した。
+- 印の規則（`lib/core/memo_research.dart`: 印の終わり・調べる中身があるか・依頼の文）が本体と同じ答えになることを、`test/rule_cases_test.dart`で本体の`rule-cases.json`の例（`memo-research-marker`・`memo-research-subject`・`memo-research-question`）と突き合わせて確認した。
+- `test/protocol_test.dart`で、印を付けたメモを固定参照の本体へ渡し、メモの入力IDを受付IDにした調べ待ちの依頼（出典`memo`）になること、「調べない」を選んだメモ（`research: false`）は依頼にならないことを確認した。
+- `test/research_test.dart`で、取り消しの依頼（`research-cancel`）を固定参照の本体へ渡し、調べ待ちの依頼が取り消し（`cancelled`）として閉じること、機能一覧から頼めるか（`research.from_memos`・`capture_fields`の`research`）を読むこと、画面で「メモから」と取り消し（確かめてから送る）、メモを書く画面の印の案内と「調べない」の切り替えを確認した。書きかけに「調べない」を残すことは`test/draft_test.dart`で確認した。
+- 未検証: 実機での操作、実Vault・実際のOpenClawでの調べもの。
+
 ## もう済んでいる候補を1回で完了にする（2026-12-31）
 
 - `test/candidate_done_test.dart`で確認: どの種類の候補（作業の記録の次の一手・「未確認」・「提案」・プロジェクト未定）でも、「もう済んでいる」を1回押すと完了の依頼を送り、反映を待たずに候補から消えて、取り消すと戻ること。対応前の本体では「提案」の行にだけ出さないこと、長い・改行のある文を1行に整えて送ること、「完了などの前に確かめる」がオンのときは先に聞くこと、プロジェクトの画面と狭い画面でも押せること。
