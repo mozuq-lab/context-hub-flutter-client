@@ -336,6 +336,13 @@ extension HubWeekReview on HubViewState {
   }
 
   Future<void> _finished() async {
+    // 送っている間は押せなくなるので、キーで押したときは、すぐ上の段の見出しへ移しておく。
+    if (nextLine(_done).hasFocus) {
+      focusNext(
+        null,
+        others: [for (final step in WeekStep.values.reversed) _fold(step)],
+      );
+    }
     try {
       final result = await c.requestWeeklyReview();
       told.show(

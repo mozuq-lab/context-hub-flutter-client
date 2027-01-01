@@ -360,6 +360,20 @@ void main() {
       expect(at('weekly-sent'), findsOneWidget);
     });
 
+    testWidgets('「見直した」をキーで押すと、すぐ上の段の見出しに止まる', (t) async {
+      final (_, access) = await _review(t, const [Seed('最近の行動')]);
+      await focusOn(t, 'weekly-done');
+      await settleRows(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settleRows(t);
+      expect(access.requests, hasLength(1));
+      expect(at('weekly-done'), findsNothing);
+      final last = t
+          .widgetList<HubFold>(find.byType(HubFold))
+          .lastWhere((f) => '${f.tapKey}'.contains('weekly-step-'));
+      expect(FocusManager.instance.primaryFocus, same(last.focusNode));
+    });
+
     testWidgets('話が混ざっていそうなメモは、題を押すと中身を開き、その場で「分ける」「このままでいい」を選べる', (t) async {
       const seeds = [Seed('買い物と返事の話', kind: SeedKind.proposal, day: 28)];
       final input = seedInput(0), path = '00_inbox/2026-11-28_$input.md';

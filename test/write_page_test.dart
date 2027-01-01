@@ -525,6 +525,66 @@ void main() {
       await settleRows(t);
       expect(access.requests, hasLength(1));
     });
+
+    testWidgets(
+      '始めてから保存するまで、マウスを使わずに進められる',
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      (t) async {
+        final (c: _, :access, :model) = await _start(t);
+        model.replies.addAll([
+          question('当てはまるものは？', ['順番', '範囲', '長さ'], multi: true),
+          question('どちらが先？', ['A', 'B']),
+          question('いつまでに？', ['今週', '来週']),
+          recordSummary(),
+        ]);
+        Future<void> key(LogicalKeyboardKey key, {bool command = false}) async {
+          if (command) await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+          await t.sendKeyEvent(key);
+          if (command) await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+          await settleRows(t);
+        }
+
+        await openWrite(t, 2);
+        await _write(t, '発表の順番');
+        // 書く欄がなくなっても、キーは面に届く。
+        await key(LogicalKeyboardKey.enter, command: true);
+        expect(find.text('当てはまるものは？'), findsOneWidget);
+        await key(LogicalKeyboardKey.tab);
+        expect(focusedIn('guided-option-0'), isTrue);
+        await key(LogicalKeyboardKey.space);
+        await key(LogicalKeyboardKey.tab);
+        await key(LogicalKeyboardKey.tab);
+        await key(LogicalKeyboardKey.space);
+        await key(LogicalKeyboardKey.enter, command: true);
+        expect(model.prompts.last.turn, contains('順番、長さ（選択）'));
+        // 自分の言葉で答える欄には、開いたらそのまま書ける。Escで、選択肢に戻る。
+        expect(find.text('どちらが先？'), findsOneWidget);
+        await focusOn(t, 'guided-other');
+        await key(LogicalKeyboardKey.enter);
+        expect(focusedIn('guided-other-text'), isTrue);
+        await key(LogicalKeyboardKey.escape);
+        expect(at('guided-option-0'), findsOneWidget);
+        await focusOn(t, 'guided-other');
+        await key(LogicalKeyboardKey.enter);
+        await t.enterText(at('guided-other-text'), '両方とも');
+        await key(LogicalKeyboardKey.enter, command: true);
+        expect(model.prompts.last.turn, contains('「両方とも」（自由入力）'));
+        // 途中でEscを押すと、問答を残して閉じる。
+        expect(find.text('いつまでに？'), findsOneWidget);
+        await key(LogicalKeyboardKey.escape);
+        expect(at('write-box'), findsNothing);
+        await openWrite(t, 2);
+        await focusOn(t, 'guided-resume-continue');
+        await key(LogicalKeyboardKey.enter);
+        expect(find.text('いつまでに？'), findsOneWidget);
+        await focusOn(t, 'guided-wrap');
+        await key(LogicalKeyboardKey.enter);
+        expect(at('guided-summary'), findsOneWidget);
+        await key(LogicalKeyboardKey.enter, command: true);
+        expect(at('write-box'), findsNothing);
+        expect(access.requests, hasLength(1));
+      },
+    );
   });
 
   testWidgets('0時から1日の区切りまでは、選ぶ日にどの日かを添え、その日を送る', (t) async {
@@ -612,6 +672,37 @@ void main() {
         ),
         isTrue,
       );
+    },
+  );
+
+  testWidgets(
+    '書き方の切り替えへTabで戻ると、選んである書き方に止まる',
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    (t) async {
+      await _start(t);
+      await openWrite(t, 1);
+      Future<void> key(LogicalKeyboardKey key) async {
+        await t.sendKeyEvent(key);
+        await t.pumpAndSettle();
+      }
+
+      /// 切り替えに止まるまで、Tabで回る。
+      Future<void> around() async {
+        for (var i = 0; i < 40 && !focusedIn('write-ways'); i++) {
+          await key(LogicalKeyboardKey.tab);
+        }
+      }
+
+      await around();
+      expect(focusedIn('write-way-1'), isTrue);
+      // 矢印で隣へ動いただけなら、選んでいない。
+      await key(LogicalKeyboardKey.arrowRight);
+      expect(focusedIn('write-way-2'), isTrue);
+      expect(_way(t), WriteWay.action);
+      await key(LogicalKeyboardKey.tab);
+      expect(focusedIn('write-ways'), isFalse);
+      await around();
+      expect(focusedIn('write-way-1'), isTrue);
     },
   );
 

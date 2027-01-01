@@ -258,6 +258,9 @@ class HubSegments<T> extends StatelessWidget {
       explicitChildNodes: true,
       label: label,
       child: FocusBlock(
+        chosen: (node) =>
+            node.context?.findAncestorWidgetOfExactType<HubTap>()?.selected ??
+            false,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: look.hover,

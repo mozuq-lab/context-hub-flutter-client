@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../core/appearance.dart';
 import '../core/repository.dart';
+import 'look/focus_on_top.dart';
 import 'look/text_width.dart';
 import 'parts.dart';
 import '../app/controller.dart';
@@ -69,6 +70,7 @@ class ContextHubApp extends StatelessWidget {
       builder: (context, child) => PressGuard(
         child: StopsInView(child: hubThemeForWidth(context, child)),
       ),
+      navigatorObservers: [FocusOnTop()],
       home: home,
     ),
     child: HubShell(controller: controller),
@@ -102,6 +104,7 @@ class _HubShellState extends State<HubShell> {
 
   /// 本文の領域の画面の重なり。記録や候補の詳細はここへ開き、左の並びと下のタブを残す。
   final contentNavigator = GlobalKey<NavigatorState>();
+  final _onTop = FocusOnTop();
 
   /// 本文の画面。移る前に、中で開いているところを聞く。
   final hub = GlobalKey<HubViewState>();
@@ -585,6 +588,7 @@ class _HubShellState extends State<HubShell> {
                         explicitChildNodes: true,
                         child: Navigator(
                           key: contentNavigator,
+                          observers: [_onTop],
                           pages: [
                             MaterialPage<void>(
                               key: const ValueKey('hub-main'),

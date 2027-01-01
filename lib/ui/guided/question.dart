@@ -103,7 +103,6 @@ extension _GuidedQuestion on GuidedForm {
         key: const Key('guided-other-text'),
         controller: other,
         focusNode: _otherFocus,
-        autofocus: true,
         style: look.ownStyle(look.row),
         minLines: 1,
         maxLines: 4,
@@ -141,7 +140,10 @@ extension _GuidedQuestion on GuidedForm {
           : HubLink(
               '自分の言葉で答える',
               key: const Key('guided-other'),
-              onPressed: () => _set(() => _otherOpen = true),
+              onPressed: () {
+                _set(() => _otherOpen = true);
+                _otherFocus.requestFocus();
+              },
             ),
       HubLink(
         'わからない',

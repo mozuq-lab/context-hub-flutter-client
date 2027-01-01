@@ -82,13 +82,31 @@ class _WriteFrameState extends State<WriteFrame> {
   final _body = GlobalKey(), _aside = GlobalKey();
   final _scroll = ScrollController();
 
+  /// 書く欄に止まっていなくても（電話では、開いてすぐに止まらないことがある）、⌘ReturnとEscが届くようにする受け口。
+  final _keys = FocusNode(debugLabel: 'write-keys', skipTraversal: true);
+
   /// 前に組み立てたときの並べ方。
   (bool, bool)? _shape;
 
   @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_kept);
+  }
+
+  @override
   void dispose() {
+    FocusManager.instance.removeListener(_kept);
+    _keys.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// 止まっていた欄がなくなって（「AIと考える」を始めた・次の問いに替わった）、受け口の外の面そのものへ戻ったら、受け口へ移す。
+  void _kept() {
+    if (!mounted) return;
+    final scope = FocusScope.of(context, createDependency: false);
+    if (scope.hasPrimaryFocus) _keys.requestFocus();
   }
 
   /// 並べ方が替わったら、書いている行を見えるところへ送る（送る面が別のものになり、先頭に戻るため）。
@@ -125,10 +143,9 @@ class _WriteFrameState extends State<WriteFrame> {
         saveFormActivator: ?widget.onSubmit,
         const SingleActivator(LogicalKeyboardKey.escape): ?widget.onEscape,
       },
-      // 書く欄に止まっていなくても（電話では、開いてすぐに止まらないことがある）、キーが届くよう受け口を置く。
       child: Focus(
+        focusNode: _keys,
         autofocus: true,
-        skipTraversal: true,
         child: Semantics(
           scopesRoute: true,
           namesRoute: true,

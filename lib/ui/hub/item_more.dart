@@ -387,13 +387,13 @@ extension HubItemMore on HubViewState {
     final record = item.action ? repo.itemOrigin(item) : null;
     if (record == null) return null;
     final chain = repo.correctionChainOf(record.id),
-        go = recordEdit(c, chain?.first ?? record, chain)?.go;
-    return go == null
+        edit = recordEdit(c, chain?.first ?? record, chain);
+    return edit?.go == null
         ? null
         : HubLink(
             '文を直す',
             key: const Key('pane-edit'),
-            onPressed: () => go(context),
+            onPressed: edit!.now ? () => edit.go!(context) : null,
           );
   }
 

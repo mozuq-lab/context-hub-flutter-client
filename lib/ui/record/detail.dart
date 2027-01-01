@@ -1,18 +1,18 @@
 part of '../record_view.dart';
 
 /// 元の記録[root]（編集の列は[chain]）を編集する操作。編集できない種類・話ごとに分けたメモではnull。
-/// [why]は、いま押せない理由（保存の途中など、少し待てば押せるときは付けない）。
-({void Function(BuildContext context)? go, String? why})? recordEdit(
+/// [now]は、いま押せるか（保存の途中・書く面を開いている間は、少し待てば押せる）。[why]は、編集できない理由。
+({void Function(BuildContext context)? go, bool now, String? why})? recordEdit(
   HubController c,
   HubRecord root,
   List<HubRecord>? chain,
 ) {
-  final repo = c.repository!, blocked = c.saving || c.composing;
+  final repo = c.repository!, now = !c.saving && !c.composing;
   if (root.pending) {
     return c.canEditPending(root)
-        ? (go: blocked ? null : (at) => showCorrection(at, c, root), why: null)
+        ? (go: (at) => showCorrection(at, c, root), now: now, why: null)
         : root.metadata.containsKey('attachment')
-        ? (go: null, why: 'ファイルを添えたメモは、Mac miniが受け取ってから編集できます。')
+        ? (go: null, now: now, why: 'ファイルを添えたメモは、Mac miniが受け取ってから編集できます。')
         : null;
   }
   // 話ごとに分けている元のメモと、分けるのをやめたメモは直せない（本体が断る。数えている方のメモを直す）。
@@ -20,16 +20,15 @@ part of '../record_view.dart';
   final waiting = repo.pendingEditOf(root.id);
   if (repo.correctionRequestIdFor(root.id) == null) {
     return (
-      go: blocked
-          ? null
-          : (at) => showCorrection(at, c, chain.last, recordId: root.id),
+      go: (at) => showCorrection(at, c, chain.last, recordId: root.id),
+      now: now,
       why: null,
     );
   }
   // 反映待ちの編集は、受け取られる前なら、その文から書き直せる。
   return waiting != null && c.canEditPending(waiting)
-      ? (go: blocked ? null : (at) => showCorrection(at, c, waiting), why: null)
-      : (go: null, why: null);
+      ? (go: (at) => showCorrection(at, c, waiting), now: now, why: null)
+      : (go: null, now: now, why: null);
 }
 
 /// 記録1件の中身と操作。記録の画面（[RecordView]）と、「記録」の右の欄・下から出る面で、同じものを使う。
@@ -385,7 +384,9 @@ class _RecordDetailState extends State<RecordDetail> {
             HubLink(
               '編集',
               key: const Key('write-correction'),
-              onPressed: edit.go == null ? null : () => edit.go!(context),
+              onPressed: edit.go == null || !edit.now
+                  ? null
+                  : () => edit.go!(context),
             ),
           if (memoLike &&
               !root.pending &&

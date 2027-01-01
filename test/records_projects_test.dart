@@ -79,7 +79,7 @@ Future<(HubController, SeedAccess)> _start(
 /// 左の並び（狭い画面では下のタブ）と、上の帯の「戻る」で、来た画面へ戻る。
 Future<void> _back(WidgetTester tester) async {
   await tester.binding.handlePopRoute();
-  await tester.pumpAndSettle();
+  await settleRows(tester);
 }
 
 void main() {

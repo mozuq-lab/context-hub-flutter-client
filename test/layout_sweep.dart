@@ -182,7 +182,7 @@ class LayoutSweep {
       ]) {
         final all = find.byKey(Key(key));
         for (var i = 0; i < all.evaluate().length; i++) {
-          await tapShown(tester, all.at(i));
+          await _tapShown(all.at(i));
         }
       }
       if (find.byKey(const Key('review-target')).evaluate().isNotEmpty) {
@@ -242,10 +242,19 @@ class LayoutSweep {
     _where = name;
     await tester.ensureVisible(button);
     await _settle();
+    await _hold();
     await tester.tap(button);
     await _settle();
     await scrollThrough();
     return true;
+  }
+
+  /// 前に押した所に替わって出たボタンも、続けて押した分とみなされないように、間をあける。
+  Future<void> _hold() => tester.pump(HubViewState.shiftHold);
+
+  Future<void> _tapShown(Finder target) async {
+    await _hold();
+    await tapShown(tester, target);
   }
 
   /// ボタンを押して、画面に重ねて開くもの（ダイアログなど）を確かめ、閉じる。開かなければ落とす。
@@ -340,7 +349,7 @@ class LayoutSweep {
         showCapture(tester.element(find.byType(HubShell)), c, ways: true),
       );
       await _settle();
-      if (way > 0) await tapShown(tester, find.byKey(Key('write-way-$way')));
+      if (way > 0) await _tapShown(find.byKey(Key('write-way-$way')));
       for (final key in ['memo-text', ?primary]) {
         expect(find.byKey(Key(key)), findsOne, reason: '$keyがありません');
       }
@@ -352,7 +361,7 @@ class LayoutSweep {
       await _settle();
       final more = find.byKey(const Key('write-more'));
       if (more.evaluate().isNotEmpty) {
-        await tapShown(tester, more);
+        await _tapShown(more);
         _where = '「書く」の「$name」の「ほか」';
         await scrollThrough();
         await typing();
@@ -364,10 +373,10 @@ class LayoutSweep {
         ]) {
           final choice = find.byKey(Key(key));
           if (choice.evaluate().isEmpty) continue;
-          await tapShown(tester, choice);
+          await _tapShown(choice);
           await scrollThrough();
         }
-        await tapShown(tester, more);
+        await _tapShown(more);
         _where = '「書く」の「$name」の札';
         await scrollThrough();
       }
@@ -704,13 +713,13 @@ class LayoutSweep {
         await scrollThrough();
       }
       if (!_wide) {
-        await tapShown(tester, list);
+        await _tapShown(list);
         await scrollThrough();
-        await tapShown(tester, find.byKey(const Key('confirm-back-to-card')));
+        await _tapShown(find.byKey(const Key('confirm-back-to-card')));
       }
       // カードが替わった直後と、一覧から戻った直後は、続けて押した1回を受けない。
       await settleRows(tester);
-      await tapShown(tester, later);
+      await _tapShown(later);
       await settleRows(tester);
     }
     _where = '「確認」のカードを見終えたところ';
@@ -729,13 +738,13 @@ class LayoutSweep {
       final open = find.byKey(Key(button));
       expect(await shows(open), isTrue, reason: '$nameへの入口がありません');
       _where = name;
-      await tapShown(tester, open);
+      await _tapShown(open);
       expect(find.byKey(Key(inside)), findsOne, reason: '$nameが開きません');
       await scrollThrough();
       if (_navigator.canPop()) {
         await closeAll();
       } else {
-        await tapShown(tester, find.byKey(Key(inside)));
+        await _tapShown(find.byKey(Key(inside)));
       }
     }
   }
@@ -748,7 +757,7 @@ class LayoutSweep {
       ('nav-look', 'look-panel', '見た目の設定'),
     ]) {
       _where = name;
-      await tapShown(tester, find.byKey(Key(button)));
+      await _tapShown(find.byKey(Key(button)));
       expect(find.byKey(Key(panel)), findsOne, reason: '$nameが開きません');
       await scrollThrough();
       await closeAll();

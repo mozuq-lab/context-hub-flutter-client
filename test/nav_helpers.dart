@@ -110,6 +110,8 @@ Future<void> _openPage(WidgetTester tester, String page) async {
 Future<void> openRecordNav(WidgetTester tester) async {
   final open = find.byKey(const Key('records-nav')),
       close = find.byKey(const Key('pane-close'));
+  // 直前に押したボタン（欄を閉じる「×」など）と同じ所に出るので、続けて押した分とみなされないように、間をあける。
+  await settleRows(tester);
   if (find.byKey(const Key('next-pane')).evaluate().isEmpty) {
     await showInNext(tester, open, up: true);
     await tapShown(tester, open);

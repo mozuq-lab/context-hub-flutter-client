@@ -68,8 +68,8 @@ class FocusColumnState extends State<FocusColumn> {
     return true;
   }
 
-  /// 止まっていた部品が消えた列に残る。残れるところがなければfalse。
-  bool _stay() {
+  /// 止まっていた部品が消えたとき、この列に残る。残れるところがなければfalse。
+  bool stay() {
     final home = widget.home;
     if (home == null || !focusable(home)) return enter();
     home.requestFocus();
@@ -96,7 +96,7 @@ class FocusColumnState extends State<FocusColumn> {
       // ダイアログなどが開いて移ったときは、そちらに任せる。
       final scope = from._node.enclosingScope;
       if (now != scope && now?.enclosingScope != scope) return;
-      if (from._stay() || at == null && _columns.any((c) => c._stay())) return;
+      if (from.stay() || at == null && _columns.any((c) => c.stay())) return;
     }
     if (at != null) leaveMark();
   }
@@ -302,10 +302,18 @@ class FocusTurns extends StatelessWidget {
 ///
 /// 前に止まっていたところを覚えておき、Tabで戻ってきたときは、そこから続ける。
 class FocusBlock extends StatefulWidget {
-  const FocusBlock({super.key, this.whole = true, required this.child});
+  const FocusBlock({
+    super.key,
+    this.whole = true,
+    this.chosen,
+    required this.child,
+  });
 
   /// falseの間は、区画にまとめず、中のものにTabで1つずつ（中の区画では、区画ごとに）止まる。
   final bool whole;
+
+  /// 1つを選ぶ並びで、いま選んであるものか。Tabで来たときは、前に止まっていたところより先に、ここへ止まる。
+  final bool Function(FocusNode node)? chosen;
   final Widget child;
 
   @override
@@ -348,8 +356,11 @@ class _OneStopPolicy extends _ColumnPolicy {
         ? currentNode
         : stops.where(currentNode.ancestors.contains).firstOrNull;
     if (at != null) return [block.last = at];
-    final last = block.last;
-    return [last != null && stops.contains(last) ? last : stops.first];
+    final last = block.last, chosen = block.widget.chosen;
+    return [
+      (chosen == null ? null : stops.where(chosen).firstOrNull) ??
+          (stops.contains(last) ? last! : stops.first),
+    ];
   }
 }
 
