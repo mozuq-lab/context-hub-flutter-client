@@ -19,6 +19,35 @@ enum RewriteState {
 /// メモ・作業要約の保存、訂正、保存の確認、メモに添えるファイル、
 /// 確かめた記録に結び付けた依頼の保存（[_confirmedRequest]。ほかの依頼の拡張から使う）。
 extension HubControllerCapture on HubController {
+  /// 比較画面で本人が明示した資料だけ。保存の直前に対応状況と伏せ字の規則を確かめる。
+  Future<CaptureResult> requestReferenceOnly(
+    String text, {
+    String? title,
+    String? project,
+  }) => _confirmedRequest(
+    (parsed) {
+      if (!parsed.intakeFeatures.referenceOnly) {
+        throw StateError('資料専用の保存に未対応です。Mac miniの更新と同期を確認してください。');
+      }
+      final policy = parsed.secretPolicy;
+      if (!parsed.snapshot.files.containsKey(privacyPatternsPath) ||
+          !policy.usable ||
+          policy.find(text).isNotEmpty ||
+          (title != null && policy.find(title).isNotEmpty)) {
+        throw StateError('秘密情報の検査に通りませんでした。同期と資料の内容を確認してください。');
+      }
+      return 'reference-only/${digest(jsonEncode([project, title, text]))}';
+    },
+    (service, parsed, operation) => service.saveReferenceOnly(
+      operation,
+      text,
+      project: project,
+      title: title,
+      textMax: parsed.intakeFeatures.referenceBodyMax!,
+      titleMax: parsed.intakeFeatures.referenceTitleMax!,
+    ),
+  );
+
   Future<CaptureResult> save(CaptureDraft draft) async {
     if (error != null) await _readAgain();
     if (location == null ||

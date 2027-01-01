@@ -23,6 +23,8 @@
 
 Mac・Androidの一時Vaultで本人が設定から明示的に開く画面です。本体の [本人の項目の契約](https://github.com/mozuq-lab/context-hub/blob/a5d8bffaed4b1e79463a15ef8cc6d0c0607c1824/docs/work-items.md)を参照します。`lib/core/work_screen.dart` で画面一式を検査し、`work_change.dart` で対象・版と入力を確認します。`HubWork` は既存の保存確認を通して、機能宣言のある操作だけを `work-change` で送ります。比較用の依頼を通常メモへ変換したり、新旧両方へ送ったりしません。`test/work_sync_test.dart` では固定参照の本体による受領と再読込も確認します。
 
+比較用の一覧は `lib/ui/work_board.dart`、項目の確認・採否は `lib/ui/work_items.dart`、相談の送信前検査は `lib/core/work_advice.dart` に置きます。資料専用の依頼は `reference_only` が機能宣言にあるときだけ送ります。
+
 ## 使い方の説明の足し方
 
 - 機能の説明は、READMEではなく`docs/guide/`の場面ごとの文書（`write.md`・`next.md`など）に、`##`の見出し1つと本文で足す。同じ文書を、アプリの「使い方を探す」と各画面の「?」がそのまま読む（`pubspec.yaml`のassets、`lib/core/guide.dart`）。

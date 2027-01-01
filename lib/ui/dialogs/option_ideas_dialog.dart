@@ -19,24 +19,13 @@ Future<void> showOptionIdeas(
   NowItemRef item, {
   required bool editable,
 }) async {
-  final repo = hub.repository, vault = hub.location?.identity;
-  if (repo == null || vault == null) return;
-  final IdeaInput input;
-  try {
-    input = ideaInput(repo, scope, item.key);
-  } on FormatException catch (e) {
-    notice(context, e.message);
-    return;
-  }
-  final ideas = await showForm<OptionIdeas>(
+  final vault = hub.location?.identity;
+  if (vault == null) return;
+  final ideas = await compareOptionIdeas(
     context,
-    (_) => _OptionIdeasDialog(
-      hub: hub,
-      scope: scope,
-      item: item,
-      input: input,
-      editable: editable,
-    ),
+    hub,
+    (repo) => ideaInput(repo, scope, item.key),
+    editable: editable,
   );
   if (ideas == null || !context.mounted || hub.location?.identity != vault) {
     return;
@@ -52,17 +41,46 @@ Future<void> showOptionIdeas(
   await editItemOptions(context, hub, scope, item, suggestions: ideas.choices);
 }
 
+/// 表示前と送信直前に、同じ問いから送信内容を読み直す。案を保存する操作は呼び出し元で行う。
+Future<OptionIdeas?> compareOptionIdeas(
+  BuildContext context,
+  HubController hub,
+  IdeaInput Function(HubRepository) readInput, {
+  required bool editable,
+  String? explanation,
+}) async {
+  final repo = hub.repository;
+  if (repo == null) return null;
+  final IdeaInput input;
+  try {
+    input = readInput(repo);
+  } on FormatException catch (e) {
+    notice(context, e.message);
+    return null;
+  }
+  return showForm<OptionIdeas>(
+    context,
+    (_) => _OptionIdeasDialog(
+      hub: hub,
+      readInput: readInput,
+      input: input,
+      editable: editable,
+      explanation: explanation,
+    ),
+  );
+}
+
 class _OptionIdeasDialog extends StatefulWidget {
   const _OptionIdeasDialog({
     required this.hub,
-    required this.scope,
-    required this.item,
+    required this.readInput,
+    required this.explanation,
     required this.input,
     required this.editable,
   });
   final HubController hub;
-  final String scope;
-  final NowItemRef item;
+  final IdeaInput Function(HubRepository) readInput;
+  final String? explanation;
   final IdeaInput input;
   final bool editable;
 
@@ -86,11 +104,7 @@ class _OptionIdeasState extends State<_OptionIdeasDialog> {
   }
 
   Future<void> _send() async {
-    final result = await g.suggestOptions(
-      widget.scope,
-      widget.item.key,
-      widget.input,
-    );
+    final result = await g.suggestOptions(widget.readInput, widget.input);
     if (mounted && result != null) setState(() => ideas = result);
   }
 
@@ -145,9 +159,10 @@ class _OptionIdeasState extends State<_OptionIdeasDialog> {
     ],
     const SizedBox(height: 12),
     Text(
-      widget.editable
-          ? '案を編集画面に移せます。今ある選択肢は残ります。内容や数を直して「依頼する」を押すまで保存しません。'
-          : 'ここでは比較だけできます。選択肢を並べるには、対応する本体と反映待ちのないプロジェクトの問いが必要です。',
+      widget.explanation ??
+          (widget.editable
+              ? '案を編集画面に移せます。今ある選択肢は残ります。内容や数を直して「依頼する」を押すまで保存しません。'
+              : 'ここでは比較だけできます。選択肢を並べるには、対応する本体と反映待ちのないプロジェクトの問いが必要です。'),
     ),
   ];
 

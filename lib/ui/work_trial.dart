@@ -4,6 +4,7 @@ import '../app/controller.dart';
 import '../core/work_sync.dart';
 import 'ask_before.dart';
 import 'parts.dart';
+import 'work_board.dart';
 
 /// 毎回、本人が一時Vaultを確認する。通常画面の保存先や次回の起動先は変えない。
 Future<void> openWorkTrial(BuildContext context, HubController c) async {
@@ -102,14 +103,7 @@ class _TrialState extends State<_Trial> {
                   if (screen != null) ...[
                     const SizedBox(height: 16),
                     Text("業務日 ${screen['day']}"),
-                    for (final row in screen['view']['items'])
-                      if (row['state'] == 'open')
-                        ListTile(
-                          title: Text(row['text']),
-                          subtitle: Text(
-                            row['kind'] == 'task' ? 'やること' : '検討中',
-                          ),
-                        ),
+                    WorkBoard(c),
                   ],
                 ],
               ),

@@ -1,0 +1,457 @@
+import 'package:flutter/material.dart';
+
+import '../app/controller.dart';
+import '../core/models.dart';
+import '../core/repository.dart';
+import '../core/work_sync.dart';
+import 'dialogs/project_current_dialog.dart';
+import 'notice.dart';
+import 'work_items.dart';
+import 'work_support.dart';
+
+/// 比較用の一覧では本人の項目だけを数え、提案と下書きは開いたときに読む。
+class WorkBoard extends StatefulWidget {
+  const WorkBoard(this.controller, {super.key});
+  final HubController controller;
+  @override
+  State<WorkBoard> createState() => _BoardState();
+}
+
+class _BoardState extends State<WorkBoard> {
+  HubController get c => widget.controller;
+  WorkRow get screen => c.work.view.screen!;
+  WorkRow get view => screen['view'];
+  WorkRow get summary => screen['summary'];
+  List<WorkRow> rows(String key) => (view[key] as List).cast<WorkRow>();
+  late String? project = (view['project_ids'] as List).firstOrNull;
+  bool today = false;
+  final expanded = <String>{};
+
+  void choose(String? id, {bool day = false}) => setState(() {
+    project = id;
+    today = day;
+    expanded.clear();
+  });
+
+  Widget section(
+    String name,
+    List<WorkRow> entries,
+    Widget Function(WorkRow) tile, {
+    String? add,
+    VoidCallback? action,
+    bool folded = false,
+  }) {
+    final all = expanded.contains(name);
+    final content = [
+      for (final row in all ? entries : entries.take(4)) tile(row),
+      if (entries.length > 4)
+        TextButton(
+          onPressed: () => setState(() {
+            if (all) {
+              expanded.remove(name);
+            } else {
+              expanded.add(name);
+            }
+          }),
+          child: Text(all ? '先頭の4件だけを見る' : '全件を見る（${entries.length}）'),
+        ),
+    ];
+    if (folded) {
+      return ExpansionTile(
+        key: ValueKey((name, project)),
+        title: Text('$name ${entries.length}件'),
+        children: content,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  '$name（${entries.length}）',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (add != null) TextButton(onPressed: action, child: Text(add)),
+            ],
+          ),
+          ...content,
+        ],
+      ),
+    );
+  }
+
+  Future<void> open(WorkRow item) =>
+      showWorkItem(context, c, item, candidate: false);
+
+  Widget item(WorkRow row, {String? reasons}) {
+    final id = row['item_id'];
+    final labels = [
+      if (row['legacy'] == true) '従来の項目・閲覧のみ',
+      if (c.work.blocked(row)) '反映待ち',
+      if (reasons != null)
+        reasons
+      else if (row['state'] == 'held')
+        row['review_on'] == null ? '保留中' : "見直す日 ${row['review_on']}"
+      else if ((c.shareWorkToday
+          ? rows('picks').any((p) => p['item_id'] == id && p['carry'] != true)
+          : c.work.local.contains(id)))
+        '今日の選択',
+      if (reasons == null && row['due'] != null) "期日 ${row['due']}",
+      if ((summary['waiting'] as List).contains(id)) '返事待ち',
+      if ((summary['delegated'] as List).contains(id)) '任せたもの',
+      if ((summary['blocked'] as List).contains(id)) '先に必要な作業あり',
+      if ((summary['someday'] as List).contains(id)) 'いつかやる',
+      if (row['options'] is List) "比較中の案 ${row['options'].length}件",
+    ];
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: Icon(
+        row['kind'] == 'task'
+            ? Icons.radio_button_unchecked
+            : Icons.help_outline,
+      ),
+      title: Text(row['text']),
+      subtitle: labels.isEmpty ? null : Text(labels.join('・')),
+      onTap: () => open(row),
+    );
+  }
+
+  Widget proposal(WorkRow row) {
+    final WorkRow r = row['candidate'] ?? row;
+    final title = (r['title'] as String?)?.trim();
+    return ListTile(
+      title: Text(title == null || title.isEmpty ? r['quote'] : title),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(r['kind'] == 'task' ? '行動の候補・未検証' : '問いの候補・未検証'),
+          if (title != null && title.isNotEmpty && title != r['quote'])
+            Text(r['quote']),
+        ],
+      ),
+      onTap: () => showWorkItem(context, c, row, candidate: true),
+    );
+  }
+
+  Widget current(HubProject p) {
+    final own = p.ownCurrent, pending = c.repository!.pendingCurrentOf(p.id);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              children: [
+                Text('現在地', style: Theme.of(context).textTheme.titleMedium),
+                if (pending != null)
+                  const Text('反映待ち')
+                else if (own != null)
+                  Text('本人が記入・${hubToday(own.writtenAt)}'),
+                if (!p.merged && c.repository!.intakeFeatures.projectCurrent)
+                  TextButton(
+                    onPressed: pending != null || c.work.view.updating
+                        ? null
+                        : () => editProjectCurrent(context, c, p),
+                    child: const Text('編集'),
+                  ),
+              ],
+            ),
+            if (own == null)
+              const Text('まだ記入していません')
+            else
+              SelectableText(own.lines.join('\n')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void leave(String page) {
+    Navigator.pop(context);
+    c.openPage(page);
+  }
+
+  Widget side(HubProject? p) {
+    final gen = screen['generation'] as String;
+    bool belongs(WorkRow r) => r['project_id'] == project;
+    final draft = p?.currentDraft;
+    final replies = rows('replies').where((r) => belongs(r['candidate']));
+    final changes = rows('changes').where(belongs).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (p != null &&
+            draft != null &&
+            c.repository!.pendingCurrentOf(p.id) == null)
+          ExpansionTile(
+            title: Text('AIの下書きと根拠 ${draft.lines.length}件'),
+            children: [
+              for (final line in draft.lines) ...[
+                Text(line.text),
+                for (final id in line.inputIds)
+                  if (c.repository!.inputRecord(id) case final record?)
+                    TextButton(
+                      onPressed: () => showWorkSource(context, record),
+                      child: Text(record.title),
+                    )
+                  else
+                    const Text('原文は未着です'),
+              ],
+              if (!p.merged && c.repository!.intakeFeatures.projectCurrent)
+                TextButton(
+                  onPressed: c.work.view.updating
+                      ? null
+                      : () => editProjectCurrent(
+                          context,
+                          c,
+                          p,
+                          instead: draft.texts,
+                        ),
+                  child: const Text('下書きを確認して編集'),
+                ),
+            ],
+          ),
+        section(
+          'AIからの提案',
+          rows('candidates').where(belongs).toList(),
+          proposal,
+          folded: true,
+        ),
+        if (changes.isNotEmpty)
+          section('読み取りの変更', changes, proposal, folded: true),
+        for (final (name, states) in [
+          ('見送った候補', {'dismissed'}),
+          ('採用・関連付けた候補', {'accepted', 'linked'}),
+        ])
+          if (replies.any((r) => states.contains(r['state'])))
+            section(
+              name,
+              replies.where((r) => states.contains(r['state'])).toList(),
+              proposal,
+              folded: true,
+            ),
+        ListTile(
+          title: const Text('資料・関連メモ'),
+          leading: const Icon(Icons.library_books_outlined),
+          enabled: c.repository != null && !c.work.view.updating,
+          onTap: () => showWorkRecords(
+            context,
+            c,
+            project,
+            (cmd) => c.sendWork(cmd, gen),
+          ),
+        ),
+        if (p != null)
+          TextButton(
+            onPressed: () => leave('project:${p.id}'),
+            child: const Text('従来の画面で目標・節目・懸念を見る'),
+          ),
+      ],
+    );
+  }
+
+  Widget projectBody() {
+    final p = c.repository?.projects[project];
+    final all = rows('items').where((r) => r['project_id'] == project);
+    final review = summary['review']['items'] as List;
+    final held = all.where((r) => r['state'] == 'held');
+    final main = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (p != null) current(p),
+        for (final (name, kind, add) in [
+          ('やること', 'task', '＋追加'),
+          ('検討中', 'question', '＋問い'),
+        ])
+          section(
+            name,
+            all
+                .where((r) => r['state'] == 'open' && r['kind'] == kind)
+                .toList(),
+            item,
+            add: add,
+            action: c.work.view.can('create')
+                ? () => addWorkItem(context, c, project, kind)
+                : null,
+          ),
+        for (final (name, due) in [('見直す', true), ('保留中', false)])
+          if (held.any((r) => review.contains(r['item_id']) == due))
+            section(
+              name,
+              held.where((r) => review.contains(r['item_id']) == due).toList(),
+              item,
+              folded: !due,
+            ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (ctx, size) {
+        if (size.maxWidth >= 900 &&
+            MediaQuery.textScalerOf(ctx).scale(16) <= 22) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 3, child: main),
+              const SizedBox(width: 24),
+              Expanded(flex: 2, child: side(p)),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [main, const Divider(), side(p)],
+        );
+      },
+    );
+  }
+
+  Widget todayBody() {
+    final items = {for (final r in rows('items')) r['item_id'] as String: r};
+    final selected = c.shareWorkToday
+        ? [
+            for (final p in rows('picks'))
+              if (p['carry'] != true) p['item_id'] as String,
+          ]
+        : c.work.local;
+    final reasons = <String, List<String>>{
+      for (final id in selected)
+        if (items[id]?['state'] == 'open' &&
+            !(summary['someday'] as List).contains(id))
+          id: ['本人の選択'],
+    };
+    const labels = {'due': '今日が期日', 'overdue': '期限超過', 'progress': '取りかかり中'};
+    for (final r in summary['today']) {
+      for (final key in r['reasons']) {
+        if (labels[key] case final label?) {
+          (reasons[r['item_id']] ??= []).add(label);
+        }
+      }
+    }
+    final ordered = reasons.keys
+        .where((id) => selected.contains(id) && items[id]?['legacy'] != true)
+        .toList();
+    Future<void> move(String id, String? after) async {
+      final to = NoticeTarget(context);
+      try {
+        await c.moveWorkToday(id, after);
+        if (mounted) setState(() {});
+      } catch (e) {
+        to.failure(e);
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(c.shareWorkToday ? '本人の選択を共有' : '本人の選択はこの端末だけ'),
+        section('今日', [for (final id in reasons.keys) items[id]!], (r) {
+          final String id = r['item_id'];
+          final n = ordered.indexOf(id);
+          final enabled =
+              !c.work.view.updating &&
+              !c.saving &&
+              !c.loading &&
+              !c.work.blocked(r);
+          return Column(
+            children: [
+              item(r, reasons: reasons[id]!.join('・')),
+              if (n >= 0 && ordered.length > 1)
+                Wrap(
+                  children: [
+                    if (n > 0)
+                      IconButton(
+                        tooltip: "${r['text']}を上へ",
+                        onPressed: enabled
+                            ? () => move(id, n == 1 ? null : ordered[n - 2])
+                            : null,
+                        icon: const Icon(Icons.arrow_upward),
+                      ),
+                    if (n < ordered.length - 1)
+                      IconButton(
+                        tooltip: "${r['text']}を下へ",
+                        onPressed: enabled
+                            ? () => move(id, ordered[n + 1])
+                            : null,
+                        icon: const Icon(Icons.arrow_downward),
+                      ),
+                  ],
+                ),
+            ],
+          );
+        }),
+        if (c.shareWorkToday && (summary['carry'] as List).isNotEmpty)
+          section(
+            '持ち越し待ち',
+            [for (final id in summary['carry']) items[id]!],
+            item,
+            folded: true,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = <String>{
+      ...List<String>.from(view['project_ids']),
+      for (final key in [
+        'items',
+        'decisions',
+        'judgments',
+        'candidates',
+        'changes',
+      ])
+        for (final row in rows(key))
+          if (row['project_id'] != null) row['project_id'],
+    };
+    final count = [
+      for (final key in ['conflicts', 'questions', 'replies', 'policies'])
+        view['confirm'][key]['total'] as int,
+    ].fold(0, (sum, n) => sum + n);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            ChoiceChip(
+              label: const Text('今日'),
+              selected: today,
+              onSelected: (_) => choose(project, day: true),
+            ),
+            for (final id in [...ids, null])
+              ChoiceChip(
+                label: Text(
+                  id == null ? '未所属' : c.repository?.projects[id]?.title ?? id,
+                ),
+                selected: !today && id == project,
+                onSelected: (_) => choose(id),
+              ),
+            if (count > 0)
+              TextButton(
+                onPressed: () => leave('review'),
+                child: Text('確認すること $count件'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (today) todayBody() else projectBody(),
+      ],
+    );
+  }
+}

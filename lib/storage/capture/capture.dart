@@ -77,6 +77,39 @@ class CaptureDraft {
 
 /// メモ・AI作業要約の保存、本人が足す行動、訂正。
 extension CaptureServiceCapture on CaptureService {
+  /// 資料専用の新規メモ。添付・続き・補足を持つ既存の依頼とは混ぜない。
+  Future<CaptureResult> saveReferenceOnly(
+    String operationId,
+    String text, {
+    String? title,
+    String? project,
+    required int titleMax,
+    required int textMax,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        text.trim().isEmpty ||
+        text.length > textMax ||
+        (project != null && !projectIdPattern.hasMatch(project)) ||
+        (title != null && !validReferenceTitle(title, max: titleMax))) {
+      throw FormatException('資料の名前は1行$titleMax文字以内、本文は1〜$textMax文字で入力してください。');
+    }
+    final fields = {
+      'operation': 'capture',
+      'kind': 'memo',
+      'tool': 'context-hub-client',
+      'project': ?project,
+      'reference': true,
+      'reference_only': true,
+      'reference_title': ?title,
+    };
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode([fields, text])),
+      fields,
+      text,
+    );
+  });
+
   Future<CaptureResult> save(CaptureDraft draft) => _serial(() async {
     if (!_uuid.hasMatch(draft.operationId) ||
         draft.text.trim().isEmpty ||
