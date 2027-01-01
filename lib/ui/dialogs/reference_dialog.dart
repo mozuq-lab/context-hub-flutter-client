@@ -96,11 +96,9 @@ class _ReferenceTitleDialogState extends State<ReferenceTitleDialog> {
             helperText: widget.aiSummary == null
                 ? '空のままなら、AIが読み取った要約を資料の名前にします。'
                 : '空のままなら、AIの要約（${widget.aiSummary}）を資料の名前にします。',
-            helperMaxLines: 5,
             // 上限は本体と同じくUTF-16の長さで数える（絵文字は2と数える）。
             counterText: '${_title?.length ?? 0}/${widget.max}',
             errorText: _problem,
-            errorMaxLines: 5,
           ),
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _submit(),

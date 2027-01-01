@@ -450,8 +450,8 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
               latest.pending
                   ? 'Mac miniが受け取る前なので、前の文と入れ替わります。前の文は、記録に残りません。'
                   : action
-                  ? '元の文は記録に残ります。付けた期日などは、直した後も引き継がれます。'
-                  : '元の文も記録に残ります。AIが読み直すまで、要約などは前のままです。',
+                  ? 'もとの文は記録に残ります。付けた期日などは、直した後も引き継がれます。'
+                  : 'もとの文も記録に残ります。AIが読み直すまで、要約などは前のままです。',
               key: const Key('correction-about'),
             ),
             ..._notes(),
@@ -460,6 +460,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
               // 上の知らせが増えたり減ったりしても、書いているところを作り直さない。
               key: const ValueKey('write-field'),
               name: const Key('correction-text'),
+              label: '直した後の文',
               controller: text,
               focusNode: _focus,
               hint: '直した後の文',

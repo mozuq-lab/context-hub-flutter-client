@@ -131,7 +131,7 @@ class _PromiseDialogState extends State<PromiseDialog> {
               const SizedBox(height: 16),
               Text('頼んだ人', style: Theme.of(context).textTheme.labelLarge),
               const SizedBox(height: 6),
-              if (widget.people.isNotEmpty)
+              if (widget.people.isNotEmpty) ...[
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -146,6 +146,8 @@ class _PromiseDialogState extends State<PromiseDialog> {
                       ),
                   ],
                 ),
+                const SizedBox(height: 12),
+              ],
               TextField(
                 key: const Key('promise-who'),
                 controller: who,
@@ -153,9 +155,7 @@ class _PromiseDialogState extends State<PromiseDialog> {
                 decoration: InputDecoration(
                   counterText:
                       '${who.text.trim().length}/${widget.whoMaxChars}',
-                  labelText: widget.people.isEmpty
-                      ? '名前'
-                      : '登録していない人の名前（登録した人を選ばないとき）',
+                  labelText: widget.people.isEmpty ? '名前' : '登録していない人の名前',
                   hintText: '例: 山田さん',
                   errorText: whoProblem,
                 ),
@@ -297,7 +297,7 @@ class _DelegationDialogState extends State<DelegationDialog> {
                 decoration: InputDecoration(
                   counterText: '${to.text.trim().length}/${widget.toMaxChars}',
                   labelText: '任せる相手（任意）',
-                  hintText: '例: codex・Claude Code',
+                  hintText: '例: Claude Code',
                   errorText: toProblem,
                 ),
                 onChanged: (_) => setState(() {}),
@@ -312,7 +312,6 @@ class _DelegationDialogState extends State<DelegationDialog> {
                   labelText: '頼むときのひとこと（任意）',
                   hintText: '例: 候補を3つ挙げて比べる',
                   helperText: '任されたAIだけが読みます。AIに渡す文章にも、メモを読み取るAIに渡す資料にも載りません。パスワードなどは書かないでください。',
-                  helperMaxLines: 3,
                   errorText: noteProblem,
                 ),
                 onChanged: (_) => setState(() {}),

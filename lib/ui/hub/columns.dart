@@ -293,7 +293,8 @@ extension HubColumns on HubViewState {
     );
   }
 
-  /// 絞り込みの札の並び。指で押す端末では1列に並べ、横に流す（流す範囲は列の幅いっぱい）。[end]は、末尾に付ける印。
+  /// 絞り込みの札の並び。指で押す端末では1列に並べ、横に流す。[end]は、末尾に付ける印（横に流すときも、右の端に出しておく。
+  /// 札と一緒に流すと、画面の外にあって気付けないため）。
   Widget chipStrip(
     double gutter, {
     required Key key,
@@ -305,18 +306,32 @@ extension HubColumns on HubViewState {
       key: ValueKey(('chips', key)),
       child: FocusBlock(
         child: look.touch
-            ? SingleChildScrollView(
-                key: key,
-                scrollDirection: Axis.horizontal,
-                padding: EdgeInsets.symmetric(horizontal: side),
-                child: Row(
-                  children: [
-                    for (final (i, chip) in [...chips, ?end].indexed) ...[
-                      if (i > 0) const SizedBox(width: 7),
-                      chip,
-                    ],
-                  ],
-                ),
+            ? Row(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: key,
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.only(
+                        left: side,
+                        right: end == null ? side : 7,
+                      ),
+                      child: Row(
+                        children: [
+                          for (final (i, chip) in chips.indexed) ...[
+                            if (i > 0) const SizedBox(width: 7),
+                            chip,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (end != null)
+                    Padding(
+                      padding: EdgeInsets.only(right: side),
+                      child: end,
+                    ),
+                ],
               )
             : Padding(
                 key: key,

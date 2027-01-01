@@ -622,7 +622,7 @@ extension HubSomeday on HubViewState {
     if (e.kind == 'project') return restOrFinish(project!, 'done');
     final item = e.kind == 'item',
         body = item
-            ? 'この項目を「もうやらない」にして外します。元のメモは残り、外した項目は元に戻せます。'
+            ? 'この項目を「もうやらない」にして外します。もとのメモは残り、外した項目は元に戻せます。'
             : 'このアイデアをやめたと記録し、「いつかやる」から外すよう依頼します。アイデアの記録は残ります。$closedIdeaNote';
     if (c.confirmComplete &&
         (!await confirmAction(

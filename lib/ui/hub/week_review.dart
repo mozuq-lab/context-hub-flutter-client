@@ -117,7 +117,13 @@ extension HubWeekReview on HubViewState {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            nextInset(const HubSection('見直す', key: Key('weekly-review'))),
+            nextInset(
+              const HubSection(
+                '見直す',
+                key: Key('weekly-review'),
+                note: '週次レビュー',
+              ),
+            ),
             nextInset(
               Padding(
                 padding: const EdgeInsets.only(top: 2, bottom: 8),
@@ -195,7 +201,13 @@ extension HubWeekReview on HubViewState {
               seen: done,
               note: [
                 if (done) '見終えた',
-                if (count > 0) done ? '残り$count件' : '$count件',
+                if (count > 0)
+                  done
+                      ? '残り$count件'
+                      // 段の名前だけでは、プロジェクトの数に見える。
+                      : step == WeekStep.projects
+                      ? '気になるところ$count件'
+                      : '$count件',
               ].join('・').nullIfEmpty,
               open: open,
               onChanged: (open) => refresh(

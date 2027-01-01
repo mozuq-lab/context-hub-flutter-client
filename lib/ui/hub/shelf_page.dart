@@ -152,7 +152,7 @@ extension HubShelf on HubViewState {
         if (project?.shelf != null)
           screenPart('reference-generated', [
             HubLine(
-              '本体が作った資料のページ',
+              'Mac miniが作った資料のページ',
               key: const Key('reference-generated'),
               onPressed: () => _generated(project!),
             ),
@@ -432,7 +432,7 @@ extension HubShelf on HubViewState {
           _outside(
             url,
             key: Key('reference-url-$i'),
-            label: '$urlを、ブラウザで開く',
+            label: '$urlを、ブラウザーで開く',
             onTap: () => openWebPage(context, c, url),
           ),
         if (entry != null && entry.skippedUrls > 0)

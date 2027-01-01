@@ -6,9 +6,9 @@ import '../core/parser.dart' show clip;
 import '../storage/capture_service.dart'
     show RequestTakenError, WithdrawUnsureError;
 import '../storage/draft_store.dart' show DraftStore;
+import 'ask_before.dart';
 import 'labels.dart' show intakeParts;
 import 'notice.dart';
-import 'parts.dart';
 import 'undo.dart';
 
 /// 依頼を消す操作の名前。受け付けられなかった依頼は、もう効いていないので、取り消すのではなく「片付ける」。
@@ -100,36 +100,16 @@ Future<bool> _withdraw(
     // 書き直しかけの文は、前の依頼と一緒に消える。
     final rewriting = refused && await _rewriting(c, requests);
     if (!root.mounted) return false;
-    final yes = await showDialog<bool>(
-      context: root,
-      builder: (dialog) => HubAlertDialog(
-        title: Text(refused ? '片付けますか' : '取り消しますか'),
-        onClose: () => Navigator.pop(dialog, false),
-        content: SizedBox(
-          width: 520,
-          child: DialogScroll(
-            child: Text(
-              refused
-                  ? '$about\n\nこの依頼は、受け付けられませんでした。片付けると、書いた文や添えたファイルも消えます。'
-                        '${rewriting ? '「書き直す」で書きかけた文も消えます。' : ''}'
-                  : '$about\n\n${undone == null ? '書いた文や添えたファイルも消えます。' : '続けて送った次の文は、取り消すと消えます。\n${lost.map((s) => '・${clip(intakeParts(s).text, 80)}').join('\n')}\n\n'}先にMac miniが受け取っていたときは取り消せず、「反映待ち」でお知らせします。',
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('やめる'),
-          ),
-          FilledButton(
-            key: const Key('confirm-action'),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(refused ? '片付ける' : '取り消す'),
-          ),
-        ],
-      ),
+    final yes = await askBefore(
+      root,
+      refused ? '片付けますか' : '取り消しますか',
+      refused
+          ? '$about\n\nこの依頼は、受け付けられませんでした。片付けると、書いた文や添えたファイルも消えます。'
+                '${rewriting ? '「書き直す」で書きかけた文も消えます。' : ''}'
+          : '$about\n\n${undone == null ? '書いた文や添えたファイルも消えます。' : '続けて送った次の文は、取り消すと消えます。\n${lost.map((s) => '・${clip(intakeParts(s).text, 80)}').join('\n')}\n\n'}先にMac miniが受け取っていたときは取り消せず、「反映待ち」でお知らせします。',
+      refused ? '片付ける' : '取り消す',
     );
-    if (yes != true || !root.mounted) return false;
+    if (!yes || !root.mounted) return false;
   }
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り消す。
   await c.whenIdle();

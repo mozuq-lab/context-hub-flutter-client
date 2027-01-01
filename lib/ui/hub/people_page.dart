@@ -350,7 +350,7 @@ extension HubPeople on HubViewState {
   Future<void> removePerson(HubPerson person) async {
     if (!await confirmAction(
           '${person.name}の登録を外す',
-          '人の登録と、本体が作ったこの人の一覧を消すよう依頼します。メモやAIの作業の記録などは消えません。あとでもう一度登録できます。',
+          '人の登録と、Mac miniが作ったこの人の一覧を消すよう依頼します。メモやAIの作業の記録などは消えません。あとでもう一度登録できます。',
           '登録を外す',
         ) ||
         !mounted) {

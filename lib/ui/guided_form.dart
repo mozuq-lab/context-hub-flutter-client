@@ -9,10 +9,12 @@ import '../core/guided.dart';
 import '../core/models.dart';
 import '../storage/draft_store.dart' show WritingDraft;
 import '../storage/guided_store.dart';
+import 'ask_before.dart';
 import 'dialogs/guided_settings_dialog.dart';
 import 'labels.dart';
 import 'look/buttons.dart';
 import 'look/choices.dart';
+import 'look/field_name.dart';
 import 'look/icons.dart';
 import 'look/keep_in_view.dart';
 import 'look/look.dart';
@@ -181,27 +183,7 @@ class GuidedForm extends ChangeNotifier {
     String title,
     String body,
     String action,
-  ) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => HubAlertDialog(
-          title: Text(title),
-          onClose: () => Navigator.pop(context, false),
-          content: SizedBox(width: 440, child: DialogScroll(child: Text(body))),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('やめる'),
-            ),
-            FilledButton(
-              key: const Key('guided-confirm-action'),
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(action),
-            ),
-          ],
-        ),
-      ) ==
-      true;
+  ) => askBefore(context, title, body, action, name: 'guided-confirm-action');
 
   // ---- 面に渡すもの ----
 
@@ -280,7 +262,7 @@ class GuidedForm extends ChangeNotifier {
       expand: expand,
       value: id ?? '',
       options: [
-        (value: '', label: '指定しない', key: null),
+        (value: '', label: 'AIが選ぶ', key: null),
         // 統合済みのプロジェクトは選ばせない（統合先を選ぶ）。
         for (final p in _projects.values)
           if (!p.merged || p.id == id) (value: p.id, label: p.title, key: null),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../look/buttons.dart';
 import '../look/ends_row.dart';
 import '../look/look.dart';
 import '../notice.dart';
@@ -114,15 +115,14 @@ class PinOrderDialog extends StatelessWidget {
                       key: Key('pin-rest-${project.id}'),
                       labels: const ['ピン留めする'],
                       ends: [
-                        TextButton(
+                        HubLink(
+                          'ピン留めする',
                           key: Key('pin-add-${project.id}'),
+                          size: HubLook.of(context).small,
+                          semanticLabel: 'ピン留めする: ${project.title}',
                           onPressed: () => guarded(
                             context,
                             () => controller.setPinned(project.id, true),
-                          ),
-                          child: Text(
-                            'ピン留めする',
-                            semanticsLabel: '「${project.title}」をピン留めする',
                           ),
                         ),
                       ],

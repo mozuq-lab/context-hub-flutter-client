@@ -117,7 +117,6 @@ class _QuestionAnswerDialogState extends State<QuestionAnswerDialog> {
                   counterText:
                       '${answer.text.trim().runes.length}/${widget.maxChars}',
                   errorText: problem,
-                  errorMaxLines: 2,
                 ),
                 onChanged: (_) => setState(() {}),
               ),

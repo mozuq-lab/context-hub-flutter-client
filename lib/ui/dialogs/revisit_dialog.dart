@@ -152,7 +152,7 @@ class _RevisitDialogState extends State<RevisitDialog> {
                   counterText:
                       '${note.text.trim().length}/${widget.noteMaxChars}',
                   labelText: 'なぜ読み返すか（任意）',
-                  hintText: '例: 来月の見積もりの前に条件を確かめる',
+                  hintText: '例: 見積もりの前に条件を確かめる',
                   errorText: noteProblem,
                 ),
                 onChanged: (_) => setState(() {}),

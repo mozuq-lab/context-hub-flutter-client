@@ -62,9 +62,9 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
 
   Future<void> _edit({int? index}) async {
     final current = index == null ? null : list[index];
-    final value = await showDialog<({String title, String? target})>(
-      context: context,
-      builder: (_) => _MilestoneFieldsDialog(
+    final value = await showForm<({String title, String? target})>(
+      context,
+      (_) => _MilestoneFieldsDialog(
         current: current,
         titleMaxChars: widget.titleMaxChars,
         taken: _titleKeys(except: index),
@@ -85,9 +85,9 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
 
   Future<void> _pass(int index) async {
     final m = list[index];
-    final value = await showDialog<({String on, String? note})>(
-      context: context,
-      builder: (_) =>
+    final value = await showForm<({String on, String? note})>(
+      context,
+      (_) =>
           _MilestonePassDialog(milestone: m, noteMaxChars: widget.noteMaxChars),
     );
     if (value == null || !mounted) return;

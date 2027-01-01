@@ -73,7 +73,6 @@ class _PeriodNoteDialogState extends State<PeriodNoteDialog> {
             labelText: 'どんな${isYearPeriod(widget.period) ? '年' : '月'}だった？',
             counterText: '${_text?.length ?? 0}/${widget.limits.noteMaxChars}',
             errorText: _problem,
-            errorMaxLines: 2,
           ),
           onChanged: (_) => setState(() {}),
         ),

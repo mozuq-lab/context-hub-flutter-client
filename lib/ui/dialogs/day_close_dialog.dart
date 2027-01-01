@@ -6,6 +6,7 @@ import '../../core/today.dart';
 import '../hub/screen_head.dart' show monthDay;
 import '../hub/session.dart';
 import '../look/buttons.dart';
+import '../look/field_name.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
@@ -151,19 +152,23 @@ class _DayCloseDialogState extends State<DayCloseDialog> {
               const SizedBox(height: 22),
               const HubSection('明日の自分へ', note: '書かなくてもかまいません'),
               const SizedBox(height: 6),
-              TextField(
-                key: const Key('day-close-note'),
+              FieldName(
+                '明日の自分へのひとこと',
                 controller: draft.note,
-                minLines: 2,
-                maxLines: dayNoteLines + 1,
-                style: look.ownStyle(),
-                decoration: InputDecoration(
-                  hintText: '明日の朝、最初に見たいひとこと',
-                  hintStyle: look.rowStyle.copyWith(color: look.mute),
-                  helperText: '$dayNoteLines行・$dayNoteChars文字まで',
-                  errorText: error,
+                child: TextField(
+                  key: const Key('day-close-note'),
+                  controller: draft.note,
+                  minLines: 2,
+                  maxLines: dayNoteLines + 1,
+                  style: look.ownStyle(),
+                  decoration: InputDecoration(
+                    hintText: '明日の朝、最初に見たいひとこと',
+                    hintStyle: look.rowStyle.copyWith(color: look.mute),
+                    helperText: '$dayNoteLines行・$dayNoteChars文字まで',
+                    errorText: error,
+                  ),
+                  onChanged: (_) => setState(() {}),
                 ),
-                onChanged: (_) => setState(() {}),
               ),
             ],
           ),

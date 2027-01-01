@@ -401,7 +401,7 @@ extension HubDecisions on HubViewState {
   ) async {
     if (!await confirmAction(
           '前の結論のままにする',
-          '${item.shown}\n\n${repeat.text(hubToday())}\n\n前の結論を変えずに、この問いを決まったことにするよう依頼します。元のメモは変わりません。',
+          '${item.shown}\n\n${repeat.text(hubToday())}\n\n前の結論を変えずに、この問いを決まったことにするよう依頼します。もとのメモは変わりません。',
           '決まったことにする',
         ) ||
         !mounted) {

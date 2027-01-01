@@ -7,6 +7,7 @@ import '../../core/confirm_list.dart';
 import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/repository.dart';
+import '../dialogs/project_definition_dialog.dart' show DefinitionPart;
 import '../labels.dart';
 import '../look/buttons.dart';
 import '../look/icons.dart';
@@ -286,7 +287,9 @@ extension HubProjectPage on HubViewState {
     final look = HubLook.of(context),
         lines = project.outcomeLines,
         writes = repo.intakeFeatures.projectOutcome != null && !project.merged,
-        edit = writes && editable ? () => changeDefinition(project) : null,
+        edit = writes && editable
+            ? () => changeDefinition(project, at: DefinitionPart.outcome)
+            : null,
         goals = projectGoals(project);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -378,7 +381,7 @@ extension HubProjectPage on HubViewState {
       if (project.nowConflict case final conflict?)
         _conflict(project, conflict),
       for (final warning in problems)
-        HubNote(late: true, children: [say(warning)]),
+        HubNote(late: warning != HubProject.notMade, children: [say(warning)]),
       // まとめが止まっている・同期の途中のときは、上の知らせだけにする。
       if (project.beforeEdit && project.intact)
         HubNote(

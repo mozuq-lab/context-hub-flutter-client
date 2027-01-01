@@ -716,12 +716,12 @@ extension HubConfirmGroups on HubViewState {
       ],
       answers: [
         answer('good'),
+        answer('bad'),
         if (limits != null)
           answer(
             'unsure',
             checkOn: addMonthsClamped(today, limits.presetMonths.first),
           ),
-        answer('bad'),
       ],
       links: [
         _word(
@@ -1109,7 +1109,7 @@ extension HubConfirmGroups on HubViewState {
   Future<Object?> _letGo(NextRow row, NowItemRef item) async {
     if (!await _sure(
       '決めなくてよい',
-      '${row.shown}\n\n「まだ決めていないこと」から外すよう依頼します。元のメモは残ります。',
+      '${row.shown}\n\n「まだ決めていないこと」から外すよう依頼します。もとのメモは残ります。',
       '決めなくてよい',
     )) {
       return false;

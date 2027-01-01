@@ -100,9 +100,9 @@ Future<void> showHomeWidgetSettings(
   var project = projects.any((p) => p.id == c.homeWidget.projectId)
       ? c.homeWidget.projectId
       : null;
-  final saved = await showDialog<HomeWidgetSettings>(
-    context: context,
-    builder: (context) => StatefulBuilder(
+  final saved = await showForm<HomeWidgetSettings>(
+    context,
+    (context) => StatefulBuilder(
       builder: (context, setState) => HubAlertDialog(
         key: const Key('home-widget-dialog'),
         title: const Text('ホーム画面ウィジェットの表示'),

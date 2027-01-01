@@ -438,8 +438,11 @@ void main() {
         'projects',
         change: (files) => vault(_seeds),
       );
-      String? below() => t.widget<HubLine>(at('all-project-$projectId')).below;
+      HubLine line() => t.widget(at('all-project-$projectId'));
+      String? below() => line().below;
       expect(below(), 'コミット履歴の下書き 1件');
+      // 日数だけでは、休みにした日からの長さに見えるので、何の日数かを言う。
+      expect(line().note, startsWith('休み・動いたのは'));
       access.files = vault([..._seeds, const Seed('机を並べる', day: 9)]);
       await c.reload();
       await settleRows(t);

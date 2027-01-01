@@ -4,12 +4,12 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
+import '../dialogs/choose_dialog.dart';
 import '../dialogs/milestones_dialog.dart';
 import '../look/look.dart';
 import '../look/milestone_track.dart';
 import '../look/phrase_text.dart';
 import '../look/tap.dart';
-import '../parts.dart';
 import '../send_written.dart';
 import '../undo.dart';
 import 'hub_view.dart';
@@ -237,41 +237,28 @@ extension HubMilestones on HubViewState {
   Future<void> milestoneItem(HubProject project, NowItemRef item) async {
     final list = repo.milestonesOf(project.id);
     if (list == null) return;
-    final chosen = await showDialog<String>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        key: const Key('milestone-item-dialog'),
-        titlePadding: closableTitlePadding,
-        title: closableTitle(
-          const Text('入れる節目'),
-          () => Navigator.of(dialog).pop(),
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(
-              '${clip(item.shown, 80)}\n\n節目の残りの件数に数えます。節目は、AIに渡す文章には載りません。',
-              style: noteStyle(dialog),
-            ),
+    final chosen = await chooseOne(
+      context,
+      name: 'milestone-item-dialog',
+      title: '入れる節目',
+      about: clip(item.shown, 80),
+      note: '節目の残りの件数に数えます。節目は、AIに渡す文章には載りません。',
+      choices: [
+        for (final m in list.milestones)
+          (
+            key: 'milestone-choice-${m.id}',
+            id: m.id!,
+            label: m.title,
+            note: m.passed
+                ? '越えた節目'
+                : m.id == item.milestoneId
+                ? '今入れている節目'
+                : m.id == list.current?.id
+                ? '今の節目'
+                : null,
+            able: !m.passed && m.id != item.milestoneId,
           ),
-          for (final m in list.milestones)
-            SimpleDialogOption(
-              key: Key('milestone-choice-${m.id}'),
-              onPressed: m.passed || m.id == item.milestoneId
-                  ? null
-                  : () => Navigator.pop(dialog, m.id),
-              child: Text(
-                m.passed
-                    ? '${m.title}（越えた節目）'
-                    : m.id == item.milestoneId
-                    ? '${m.title}（今入れている節目）'
-                    : m.id == list.current?.id
-                    ? '${m.title}（今の節目）'
-                    : m.title,
-              ),
-            ),
-        ],
-      ),
+      ],
     );
     if (chosen == null || !mounted) return;
     final title = list.milestones.firstWhere((m) => m.id == chosen).title;

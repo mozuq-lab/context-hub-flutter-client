@@ -83,7 +83,7 @@ void main() {
   String chosen(WidgetTester tester, String key) =>
       tester.widget<HubSelect<String>>(find.byKey(Key(key))).value;
 
-  testWidgets('狭い画面でもAIの設定のモデルとEffortがはみ出さずに選べる', (tester) async {
+  testWidgets('狭い画面でもAIの設定のモデルと考える深さがはみ出さずに選べる', (tester) async {
     await openApp(tester, size: const Size(360, 740));
     await openGuided(tester);
     await tapKey(tester, 'guided-settings');
@@ -149,7 +149,7 @@ void main() {
     await tapKey(tester, 'guided-settings-close');
     expect(find.byKey(const Key('guided-no-key')), findsNothing);
     expect(
-      find.textContaining('モデル: Opus 5.5・Effort: 問いlow／まとめhigh（AIの設定で変えられます）'),
+      find.textContaining('モデル: Opus 5.5・考える深さ: 問いlow／まとめhigh（AIの設定で変えられます）'),
       findsOneWidget,
     );
 

@@ -6,7 +6,7 @@ import '../../app/controller.dart';
 import '../../core/image_files.dart' show imageAutoBytes;
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
-import '../../core/parser.dart' show clip, readableTitle;
+import '../../core/parser.dart' show clip;
 import '../../core/record_list.dart';
 import '../../core/repository.dart';
 import '../hit_text.dart';
@@ -373,13 +373,14 @@ extension HubRecordRows on HubViewState {
     final idea = e.idea,
         summary =
             hit.summary ??
-            // アイデアだけを並べているときは、長いメモの何がアイデアなのかを、AIの要約で添える（短いメモの題は、メモの文のまま）。
+            // アイデアだけを並べているときは、長いメモの何がアイデアなのかを、AIの要約で添える（編集する前のメモから作ったものは、いまの文と
+            // 食い違うので出さない）。
             (e.memo != null &&
                     idea != null &&
+                    !idea.beforeEdit &&
                     (view.tab == RecordTab.idea ||
-                        view.tab == RecordTab.shelved) &&
-                    idea.title == readableTitle(idea.body)
-                ? idea.title
+                        view.tab == RecordTab.shelved)
+                ? ideaSummary(idea, e.memo!.shown.body)
                 : null),
             // 出している文が本文の一部だけのとき（AIの作業の記録は「現在地」だけ、アイデアと知識は題だけ）は、語の当たった所を添える。
             record =

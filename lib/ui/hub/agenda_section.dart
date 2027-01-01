@@ -4,11 +4,11 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
+import '../dialogs/choose_dialog.dart';
 import '../look/buttons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
 import '../undo.dart';
-import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
@@ -57,35 +57,22 @@ extension HubAgenda on HubViewState {
   /// 話す相手を選んで依頼する。今の相手は選べない（変えるときは別の人を選ぶ）。
   Future<void> agendaItem(String scope, NowItemRef item) async {
     final people = repo.orderedPeople;
-    final chosen = await showDialog<String>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        key: const Key('agenda-dialog'),
-        titlePadding: closableTitlePadding,
-        title: closableTitle(
-          const Text('次に話す相手'),
-          () => Navigator.of(dialog).pop(),
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(
-              '${clip(item.shown, 80)}\n\n選んだ人の画面の「次に話すこと」に並びます。相手の名前は、AIに渡す文章には載りません。',
-              style: noteStyle(dialog),
-            ),
+    final chosen = await chooseOne(
+      context,
+      name: 'agenda-dialog',
+      title: '次に話す相手',
+      about: clip(item.shown, 80),
+      note: '選んだ人の画面の「次に話すこと」に並びます。相手の名前は、AIに渡す文章には載りません。',
+      choices: [
+        for (final p in people)
+          (
+            key: 'agenda-person-${p.id}',
+            id: p.id,
+            label: p.name,
+            note: p.id == item.agendaPerson ? '今の相手' : null,
+            able: p.id != item.agendaPerson,
           ),
-          for (final p in people)
-            SimpleDialogOption(
-              key: Key('agenda-person-${p.id}'),
-              onPressed: p.id == item.agendaPerson
-                  ? null
-                  : () => Navigator.pop(dialog, p.id),
-              child: Text(
-                p.id == item.agendaPerson ? '${p.name}（今の相手）' : p.name,
-              ),
-            ),
-        ],
-      ),
+      ],
     );
     if (chosen == null || !mounted) return;
     await _sendAgenda(

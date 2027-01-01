@@ -134,7 +134,7 @@ extension _ReviewDecision on _ReviewDetailState {
         Padding(
           padding: const EdgeInsets.only(top: 10),
           child: NoticeBox(
-            '「${held.title}」をまとめて決めた答えが反映待ちです。この案を先にプロジェクトにすると、名前か別名が同じ案が古い案になり、まとめた答えの全体が受け付けられなくなります。反映されるまで、この案はプロジェクトにできません。「作らない」は選べます。',
+            '「${held.title}」をまとめて決めた答えが反映待ちです。この案を先にプロジェクトにすると、名前か呼び名が同じ案が古い案になり、まとめた答えの全体が受け付けられなくなります。反映されるまで、この案はプロジェクトにできません。「作らない」は選べます。',
             key: const Key('review-approve-blocked'),
           ),
         ),

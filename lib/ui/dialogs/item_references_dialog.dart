@@ -243,6 +243,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                 ),
               const SizedBox(height: 12),
               Text('URLを添える', style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
               TextField(
                 key: const Key('item-reference-url'),
                 controller: url,
@@ -251,6 +252,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                 decoration: const InputDecoration(labelText: 'URL（http・https）'),
                 onSubmitted: (_) => addUrl(),
               ),
+              const SizedBox(height: 10),
               TextField(
                 key: const Key('item-reference-url-title'),
                 controller: urlTitle,

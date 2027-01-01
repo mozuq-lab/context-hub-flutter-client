@@ -296,7 +296,8 @@ void main() {
     testWidgets('段の行を選ぶと操作が出る。片付けると、反映されるまで並べたまま、次に決めることも出す', (t) async {
       const seeds = [Seed('長く残っている行動')];
       final (_, access) = await _review(t, seeds);
-      expect(_fold(t, 'projects').note, '1件');
+      // プロジェクトの数ではないので、何の数かを添える。
+      expect(_fold(t, 'projects').note, '気になるところ1件');
       expect(at('weekly-lingering'), findsOneWidget);
       final row = at('next-row-${seedTag(seeds, 0)}');
       expect(t.widget<HubRow>(row).note, contains('もとのメモから'));
@@ -308,7 +309,8 @@ void main() {
       expect(t.widget<HubRow>(row).sent, isTrue);
       // 最後の1つを片付けたので、このプロジェクトの次の一手がない（件数は、送った行の代わりに、こちらを数える）。
       expect(at('confirm-entry-context-hub'), findsOneWidget);
-      expect(_fold(t, 'projects').note, '1件');
+      // プロジェクトの数ではないので、何の数かを添える。
+      expect(_fold(t, 'projects').note, '気になるところ1件');
       expect(t.takeException(), isNull);
     });
 

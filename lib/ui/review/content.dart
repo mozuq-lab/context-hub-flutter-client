@@ -35,7 +35,7 @@ class ReviewContent extends StatelessWidget {
     );
     final facts = [
       if (project && item.aliases.isNotEmpty)
-        fact('別名', item.aliases.join('、')),
+        fact('呼び名', item.aliases.join('、')),
       if (project && item.keywords.isNotEmpty)
         fact('キーワード', item.keywords.join('、')),
       if (item.adoptedTarget case final target?)

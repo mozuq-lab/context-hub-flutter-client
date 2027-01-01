@@ -54,7 +54,7 @@ class ProjectDefinitionDraft {
     if (title.isEmpty || title.length > maxTitleChars) {
       return '名前は1〜$maxTitleChars文字で入力してください。';
     }
-    for (final (label, list) in [('別名', aliases), ('キーワード', keywords)]) {
+    for (final (label, list) in [('呼び名', aliases), ('キーワード', keywords)]) {
       if (list.length > maxTerms) return '$labelは$maxTerms件までにしてください。';
       if (list.any((t) => t.length > maxTermChars)) {
         return '$labelは1件$maxTermChars文字までにしてください。';
@@ -255,7 +255,7 @@ extension CaptureServiceProjects on CaptureService {
         problem != null ||
         next.sameAs(project)) {
       throw FormatException(
-        problem ?? '名前・別名・キーワード・「どうなったら終わりか」・「やらないこと」の変更を確認してください。',
+        problem ?? '名前・呼び名・キーワード・「どうなったら終わりか」・「やらないこと」の変更を確認してください。',
       );
     }
     final fields = <String, dynamic>{

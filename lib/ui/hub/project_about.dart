@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/concern_dialog.dart';
 import '../dialogs/goal_dialog.dart';
+import '../dialogs/project_definition_dialog.dart' show DefinitionPart;
 import '../guided_view.dart';
 import '../labels.dart';
 import '../look/buttons.dart';
@@ -203,7 +204,9 @@ extension HubProjectAbout on HubViewState {
               'キーワードの候補が${hints.length}件あります',
               below:
                   '${hints.take(3).map((h) => h.term).join('・')}${hints.length > 3 ? ' ほか${hints.length - 3}件' : ''}',
-              editable ? () => changeDefinition(project) : null,
+              editable
+                  ? () => changeDefinition(project, at: DefinitionPart.hints)
+                  : null,
             ),
         ]),
         _group('読む・考える', [

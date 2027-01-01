@@ -15,10 +15,7 @@ import '../parts.dart';
 
 /// 「AIと考える」の設定（APIキー・モデルと考える深さ・月の上限）を開く。
 Future<void> showGuidedSettings(BuildContext context, GuidedController g) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => GuidedSettingsDialog(controller: g),
-    );
+    showForm<void>(context, (_) => GuidedSettingsDialog(controller: g));
 
 /// APIキー・モデルと考える深さ・月の上限の設定と、今月の利用。
 ///
@@ -354,7 +351,6 @@ class _GuidedSettingsDialogState extends State<GuidedSettingsDialog> {
                 errorText: _tooMany
                     ? '0〜${GuidedState.maxLimit}回で指定してください。'
                     : null,
-                errorMaxLines: 3,
               ),
               onSubmitted: (_) => _saveLimit(),
             ),

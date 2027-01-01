@@ -136,15 +136,10 @@ Future<void> sendThree(WidgetTester tester) async {
   await tester.enterText(find.byKey(const Key('memo-text')), 'あ\n\nい\n\nう');
   await openWriteMore(tester);
   await tapShown(tester, find.byKey(const Key('memo-split-send')));
-  for (final (i, name) in [
-    (0, 'プロジェクト未定（AIが関連を推定）'),
-    (1, null),
-    (2, 'プロジェクト未定（AIが関連を推定）'),
-  ]) {
-    if (name == null) continue;
+  for (final i in [0, 2]) {
     await tester.tap(find.byKey(Key('memo-split-target-$i')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(name).last);
+    await tester.tap(find.text('AIが選ぶ').last);
     await tester.pumpAndSettle();
   }
   await tester.tap(find.byKey(const Key('memo-split-submit')));
@@ -409,12 +404,12 @@ void main() {
     expect(find.byKey(const Key('memo-split-target-2')), findsNothing);
     await tester.tap(find.byKey(const Key('memo-split-target-4')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('分けない（元のメモだけに残す）').last);
+    await tester.tap(find.text('分けない（もとのメモだけに残す）').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('memo-split-submit')));
     await tester.pumpAndSettle();
     expect(find.text('2つのメモに分けます。'), findsOneWidget);
-    expect(find.text('残りの1つの話は、元のメモだけに残ります。'), findsOneWidget);
+    expect(find.text('残りの1つの話は、もとのメモだけに残ります。'), findsOneWidget);
     expect(access.requests, isEmpty);
     await tester.tap(find.byKey(const Key('memo-split-submit')));
     await tester.pumpAndSettle();
@@ -518,8 +513,8 @@ void main() {
     // 保存する前のメモには元のメモがないので、「分けない」は選べない。
     await tester.tap(find.byKey(const Key('memo-split-target-0')));
     await tester.pumpAndSettle();
-    expect(find.text('分けない（元のメモだけに残す）'), findsNothing);
-    await tester.tap(find.text('プロジェクト未定（AIが関連を推定）').last);
+    expect(find.text('分けない（もとのメモだけに残す）'), findsNothing);
+    await tester.tap(find.text('AIが選ぶ').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('memo-split-submit')));
     await tester.pumpAndSettle();

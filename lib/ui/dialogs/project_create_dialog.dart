@@ -286,7 +286,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
               field(
                 'project-create-aliases',
                 aliases,
-                '別名（任意）',
+                '呼び名（任意）',
                 hint: 'カンマ・読点区切り。AIがメモを結び付ける手がかりになります',
               ),
               field(
@@ -351,7 +351,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                 max: 8000,
               ),
               Text(
-                '作成の依頼を保存します。Mac miniで処理されるとプロジェクト一覧に表示されます。名前・別名が既存のプロジェクトと重なる場合は作成されません。${widget.actionFrom == null ? '' : '元の行は、作成が反映されると元の一覧から外れ、新しいプロジェクトの次の一手に載ります。'}',
+                '作成の依頼を保存します。Mac miniで処理されるとプロジェクト一覧に表示されます。名前・呼び名が既存のプロジェクトと重なる場合は作成されません。${widget.actionFrom == null ? '' : '元の行は、作成が反映されると元の一覧から外れ、新しいプロジェクトの次の一手に載ります。'}',
                 style: noteStyle(context),
               ),
               if (error != null)
@@ -385,7 +385,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
       actions: [
         TextButton(
           onPressed: busy ? null : () => Navigator.pop(context),
-          child: Text(result?.saved == true ? '閉じる' : 'フォームを閉じる'),
+          child: Text(result == null ? 'やめる' : '閉じる'),
         ),
         if (result == null)
           FilledButton(

@@ -59,10 +59,11 @@ class OptionsDialog extends StatefulWidget {
 /// 編集中の1つの選択肢の欄。
 class _OptionRow {
   _OptionRow(ItemOption? o)
-    : label = TextEditingController(text: o?.label ?? ''),
+    : label = RequiredText(text: o?.label ?? ''),
       pros = TextEditingController(text: o?.pros ?? ''),
       cons = TextEditingController(text: o?.cons ?? '');
-  final TextEditingController label, pros, cons;
+  final RequiredText label;
+  final TextEditingController pros, cons;
 
   void dispose() {
     label.dispose();
@@ -152,7 +153,6 @@ class _OptionsDialogState extends State<OptionsDialog> {
       // 本体と同じく、絵文字などはUTF-16の長さで数える（maxLengthは見た目の文字数で数えるため使わない）。
       counterText: '${controller.text.trim().length}/$max',
       errorText: problem,
-      errorMaxLines: 2,
     ),
     onChanged: (_) => setState(() {}),
   );
@@ -176,7 +176,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
                     '選択肢${index + 1}',
                     '例: 直接渡す',
                     widget.limits.labelMaxChars,
-                    labelProblem(r),
+                    r.label.shown(labelProblem(r), [r.pros, r.cons]),
                   ),
                 ),
                 IconButton(
@@ -199,7 +199,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.only(top: 8, right: 8),
               child: Column(
                 children: [
                   _field(
@@ -210,6 +210,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
                     widget.limits.noteMaxChars,
                     noteProblem(r.pros),
                   ),
+                  const SizedBox(height: 8),
                   _field(
                     Key('option-cons-$index'),
                     r.cons,
@@ -250,7 +251,10 @@ class _OptionsDialogState extends State<OptionsDialog> {
                 style: noteStyle(context),
               ),
               const SizedBox(height: 10),
-              for (var i = 0; i < rows.length; i++) _row(i),
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                _row(i),
+              ],
               ...overLimit(context, '選択肢', rows.length, widget.limits.max, 'つ'),
               if (rows.length < widget.limits.max)
                 TextButton.icon(

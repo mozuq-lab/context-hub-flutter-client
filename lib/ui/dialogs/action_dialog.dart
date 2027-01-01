@@ -177,6 +177,7 @@ class _ActionDialogState extends State<ActionDialog> {
             const SizedBox(height: 4),
             WriteField(
               name: const Key('action-text'),
+              label: 'やることの文',
               controller: _text,
               focusNode: _focus,
               hint: form.hint,

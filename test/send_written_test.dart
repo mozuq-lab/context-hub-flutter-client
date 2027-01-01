@@ -8,6 +8,7 @@ import 'package:context_hub_client/ui/notice_box.dart';
 import 'package:context_hub_client/ui/send_written.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'agenda_test.dart' show withPerson;
@@ -372,6 +373,33 @@ void main() {
         await _send(t, form);
         expect(access.sent.single.meta['operation'], form.operation);
         expect(c.unconfirmed, isEmpty);
+      });
+
+      testWidgets('電話の幅でも、説明と例が途中で切れない。書く前から朱の訳を出さない', (t) async {
+        final (c, _) = await form.start(t);
+        await form.open(t, c);
+        t.view.physicalSize = const Size(390, 844);
+        await t.pumpAndSettle();
+        Finder shown(Type type) => find.descendant(
+          of: find.byType(HubAlertDialog).last,
+          matching: find.byType(type),
+        );
+        expect([
+          for (final field in t.widgetList<InputDecorator>(
+            shown(InputDecorator),
+          ))
+            ?field.decoration.errorText,
+        ], isEmpty);
+        expect([
+          for (final words in t.renderObjectList<RenderParagraph>(
+            shown(RichText),
+          ))
+            if (words.didExceedMaxLines ||
+                words.maxLines == 1 &&
+                    words.getMaxIntrinsicWidth(double.infinity) >
+                        words.size.width + 1)
+              words.text.toPlainText(),
+        ], isEmpty);
       });
 
       testWidgets('×と「戻る」では、書いたことを消してよいかを聞く。「やめる」は、そのまま閉じる', (t) async {

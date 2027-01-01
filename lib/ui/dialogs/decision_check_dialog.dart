@@ -152,7 +152,6 @@ class _DecisionCheckAnswerDialogState extends State<DecisionCheckAnswerDialog> {
                   counterText:
                       '${note.text.trim().length}/${widget.limits.noteMaxChars}',
                   errorText: problem,
-                  errorMaxLines: 2,
                 ),
                 onChanged: (_) => setState(() {}),
               ),

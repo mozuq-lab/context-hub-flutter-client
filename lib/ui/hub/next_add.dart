@@ -6,6 +6,7 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../storage/draft_store.dart' show SentLine;
 import '../look/buttons.dart';
+import '../look/field_name.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
@@ -59,26 +60,32 @@ extension HubNextAdd on HubViewState {
         final writing = nextAddFocus.hasFocus,
             filled = text.text.trim().isNotEmpty,
             adding = drafts.saving(vault, scope);
-        final field = TextField(
-          key: const Key('next-quick-add'),
+        final field = FieldName(
+          hint,
           controller: text,
-          focusNode: nextAddFocus,
-          readOnly: adding,
-          textInputAction: TextInputAction.done,
-          style: look.rowStyle.copyWith(color: adding ? look.mute : look.ink),
-          decoration: InputDecoration(
-            isCollapsed: true,
-            filled: false,
-            contentPadding: EdgeInsets.symmetric(vertical: look.touch ? 11 : 5),
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            hintText: hint,
-            hintStyle: look.rowStyle.copyWith(color: look.mute),
+          child: TextField(
+            key: const Key('next-quick-add'),
+            controller: text,
+            focusNode: nextAddFocus,
+            readOnly: adding,
+            textInputAction: TextInputAction.done,
+            style: look.rowStyle.copyWith(color: adding ? look.mute : look.ink),
+            decoration: InputDecoration(
+              isCollapsed: true,
+              filled: false,
+              contentPadding: EdgeInsets.symmetric(
+                vertical: look.touch ? 11 : 5,
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              hintText: hint,
+              hintStyle: look.rowStyle.copyWith(color: look.mute),
+            ),
+            // 既定では確定で入力欄から外れるので、続けて足せるように残す。
+            onEditingComplete: () {},
+            onSubmitted: (_) => addQuickly(added: added, project: project),
           ),
-          // 既定では確定で入力欄から外れるので、続けて足せるように残す。
-          onEditingComplete: () {},
-          onSubmitted: (_) => addQuickly(added: added, project: project),
         );
         final detail = bare
             ? null

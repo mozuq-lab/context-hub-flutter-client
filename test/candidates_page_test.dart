@@ -5,6 +5,7 @@ import 'package:context_hub_client/ui/look/facts.dart';
 import 'package:context_hub_client/ui/look/marks.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/look/select.dart';
+import 'package:context_hub_client/ui/notice_box.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -176,6 +177,32 @@ void main() {
     // 間を置けば、押せる。
     await tapShown(t, at('review-retire'));
     expect(at('confirm-action'), findsOne);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('決められない候補は、本体の言葉のままでなく、なぜかと次にすることを1度だけ言う', (t) async {
+    final (c, _) = await startConfirm(t, files: reviewFiles());
+    for (final (status, said) in [
+      ('stale', 'もとのメモを、後から編集しています。編集した後の文から作った候補があれば、そちらで決めてください。'),
+      ('unavailable', '候補か、そのもとになる記録を読めません。同期の途中なら、済んだ後に、もう一度確かめてください。'),
+    ]) {
+      final item = c.review!.attention.singleWhere((i) => i.status == status);
+      await openDirect(t, 'candidates');
+      await tapShown(t, at('review-${item.id}'));
+      final notices = [
+        for (final box in t.widgetList<NoticeBox>(find.byType(NoticeBox)))
+          box.text,
+      ];
+      expect(notices.where((n) => n == said), hasLength(1), reason: status);
+      expect(
+        notices.toSet().intersection(item.warnings.toSet()),
+        isEmpty,
+        reason: status,
+      );
+      expect(at('review-approve'), findsNothing);
+      await goBack(t);
+      await t.pumpAndSettle();
+    }
     expect(t.takeException(), isNull);
   });
 

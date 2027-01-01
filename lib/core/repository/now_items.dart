@@ -901,7 +901,7 @@ extension HubRepositoryNowItems on HubRepository {
   void _readNow(HubProject project) {
     final path = '10_projects/${project.id}/NOW.md', raw = snapshot.files[path];
     if (raw == null) {
-      project.warnings.add('現状が未生成です。AIの読み取り後に表示されます。');
+      project.warnings.add(HubProject.notMade);
       return;
     }
     try {

@@ -566,7 +566,7 @@ void main() {
           .text,
       row.text,
     );
-    await t.tap(find.text('フォームを閉じる'));
+    await t.tap(find.text('やめる'));
     await t.pumpAndSettle();
     expect(a.requests, isEmpty);
 

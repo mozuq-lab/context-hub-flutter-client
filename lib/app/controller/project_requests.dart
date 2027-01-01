@@ -208,7 +208,7 @@ extension HubControllerProjectRequests on HubController {
         final problem = next.problem;
         if (problem != null) throw StateError(problem);
         if (next.sameAs(found)) {
-          throw StateError('名前・別名・キーワード・「どうなったら終わりか」・やらないことに変更がありません。');
+          throw StateError('名前・呼び名・キーワード・「どうなったら終わりか」・やらないことに変更がありません。');
         }
         project = found;
         // 変更後の内容と最新の変更記録を含め、同じ定義へ戻す依頼が過去の操作と混ざらないようにする。

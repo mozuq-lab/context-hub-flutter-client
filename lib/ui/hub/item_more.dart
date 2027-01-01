@@ -258,43 +258,30 @@ extension HubItemMore on HubViewState {
             : null,
         child: Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 26,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: done
-                      ? Align(
-                          alignment: AlignmentDirectional.topStart,
-                          heightFactor: 1,
-                          child: HubIcon(
-                            HubIcons.check,
-                            size: 15,
-                            color: look.acc,
-                          ),
-                        )
-                      : Text('${i + 1}', style: look.numberStyle),
+          child: EndsRow(
+            leadWidth: 26,
+            lead: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: done
+                  ? Align(
+                      alignment: AlignmentDirectional.topStart,
+                      heightFactor: 1,
+                      child: HubIcon(HubIcons.check, size: 15, color: look.acc),
+                    )
+                  : Text('${i + 1}', style: look.numberStyle),
+            ),
+            labels: [if (now && movable) '終えた'],
+            ends: [
+              if (now && movable)
+                HubLink(
+                  '終えた',
+                  key: Key('steps-next-$tag'),
+                  size: look.small,
+                  semanticLabel: '手順${i + 1}を終えた: $text',
+                  onPressed: busy ? null : () => moveStep(scope, item, 1),
                 ),
-              ),
-              Expanded(
-                child: EndsRow(
-                  labels: [if (now && movable) '終えた'],
-                  ends: [
-                    if (now && movable)
-                      HubLink(
-                        '終えた',
-                        key: Key('steps-next-$tag'),
-                        size: look.small,
-                        semanticLabel: '手順${i + 1}を終えた: $text',
-                        onPressed: busy ? null : () => moveStep(scope, item, 1),
-                      ),
-                  ],
-                  child: label,
-                ),
-              ),
             ],
+            child: label,
           ),
         ),
       );
@@ -653,38 +640,28 @@ extension HubItemMore on HubViewState {
     if (check == null) return null;
     final look = HubLook.of(context);
     return nextInset(
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: hubLabelWidth(context),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('答え合わせ', style: look.noteStyle),
+      EndsRow(
+        leadWidth: hubLabelWidth(context) + 12,
+        lead: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('答え合わせ', style: look.noteStyle),
+        ),
+        labels: [if (check.answer != null) '答える'],
+        ends: [
+          if (check.answer case final answer?)
+            HubLink(
+              '答える',
+              key: const Key('item-decision-check-answer'),
+              size: look.small,
+              semanticLabel: '答え合わせに答える: ${item.shown}',
+              onPressed: busy ? null : answer,
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: EndsRow(
-              labels: [if (check.answer != null) '答える'],
-              ends: [
-                if (check.answer case final answer?)
-                  HubLink(
-                    '答える',
-                    key: const Key('item-decision-check-answer'),
-                    size: look.small,
-                    semanticLabel: '答え合わせに答える: ${item.shown}',
-                    onPressed: busy ? null : answer,
-                  ),
-              ],
-              child: PhraseText(
-                check.text,
-                key: const Key('item-decision-check'),
-                style: look.bodyStyle,
-              ),
-            ),
-          ),
         ],
+        child: PhraseText(
+          check.text,
+          key: const Key('item-decision-check'),
+          style: look.bodyStyle,
+        ),
       ),
     );
   }

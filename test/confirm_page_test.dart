@@ -682,6 +682,29 @@ void main() {
       });
     }
 
+    testWidgets('答え合わせの答えは、行でも、ひとことを添える画面でも、同じ順に並べる', (t) async {
+      await startConfirm(t);
+      await tapShown(t, at('confirm-group-check'));
+      await settleRows(t);
+      List<String> order(String Function(String outcome) key) {
+        final places = {
+          for (final o in ['good', 'bad', 'unsure'])
+            o: t.getTopLeft(at(key(o))),
+        };
+        int compare(String a, String b) {
+          final p = places[a]!, q = places[b]!;
+          return p.dy == q.dy ? p.dx.compareTo(q.dx) : p.dy.compareTo(q.dy);
+        }
+
+        return places.keys.toList()..sort(compare);
+      }
+
+      const expected = ['good', 'bad', 'unsure'];
+      expect(order((o) => 'check-$o-$confirmDecision'), expected);
+      await tapShown(t, at('check-words-$confirmDecision'));
+      expect(order((o) => 'decision-check-outcome-$o'), expected);
+    });
+
     testWidgets('「まだ決めていないこと」に添える種類は、本体が書く区分の語ではなく、画面の言い方で出す', (t) async {
       const seeds = [
         Seed('自分で足した問い', kind: SeedKind.question),

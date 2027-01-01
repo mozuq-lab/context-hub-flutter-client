@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/guide.dart';
 import '../look/buttons.dart';
+import '../look/field_name.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
@@ -64,7 +65,8 @@ class _GuideDialog extends StatefulWidget {
 
 class _GuideDialogState extends State<_GuideDialog> {
   late String? page = widget.page;
-  String query = '';
+  final _query = TextEditingController();
+  String get query => _query.text;
   List<GuideScene>? scenes;
   bool failed = false, _started = false;
 
@@ -75,6 +77,12 @@ class _GuideDialogState extends State<_GuideDialog> {
   void initState() {
     super.initState();
     if (_scenes case final read?) _take(read);
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
   }
 
   @override
@@ -145,24 +153,29 @@ class _GuideDialogState extends State<_GuideDialog> {
                 if (page == null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: TextField(
-                      key: const Key('guide-query'),
-                      autofocus: true,
-                      textInputAction: TextInputAction.search,
-                      decoration: InputDecoration(
-                        prefixIcon: Center(
-                          widthFactor: 1,
-                          child: HubIcon(
-                            HubIcons.find,
-                            size: 18,
-                            color: look.sub,
+                    child: FieldName(
+                      '言葉で絞り込む',
+                      controller: _query,
+                      child: TextField(
+                        key: const Key('guide-query'),
+                        controller: _query,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          prefixIcon: Center(
+                            widthFactor: 1,
+                            child: HubIcon(
+                              HubIcons.find,
+                              size: 18,
+                              color: look.sub,
+                            ),
                           ),
+                          hintText: '言葉で絞り込む（例: 期日 通知）',
                         ),
-                        hintText: '言葉で絞り込む（例: 期日 通知）',
+                        // 確定しても欄から外れない（続けて直せるように）。
+                        onEditingComplete: () {},
+                        onChanged: (_) => setState(() {}),
                       ),
-                      // 確定しても欄から外れない（続けて直せるように）。
-                      onEditingComplete: () {},
-                      onChanged: (v) => setState(() => query = v),
                     ),
                   ),
                 Flexible(

@@ -111,7 +111,7 @@ class _BlocksDialogState extends State<BlocksDialog> {
                 ),
                 onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               if (widget.choices.isEmpty)
                 Text('選べる項目がありません。', style: noteStyle(context))
               else if (matches.isEmpty)
@@ -136,9 +136,12 @@ class _BlocksDialogState extends State<BlocksDialog> {
                     ),
                   ),
                 if (matches.length > shown)
-                  Text(
-                    'ほか${matches.length - shown}件。語を入れて絞り込んでください。',
-                    style: noteStyle(context),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'ほか${matches.length - shown}件。語を入れて絞り込んでください。',
+                      style: noteStyle(context),
+                    ),
                   ),
               ],
               if (full)

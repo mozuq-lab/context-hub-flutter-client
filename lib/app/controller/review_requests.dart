@@ -73,7 +73,7 @@ extension HubControllerReviewRequests on HubController {
     final blocker = review!.groupBlocker(candidate, covers);
     if (blocker != null) {
       throw StateError(
-        '「${blocker.title}」をプロジェクトにする依頼が反映されるまで、名前か別名が同じ案は、まとめて決められません。同期後に確かめるか、その案を外して決めてください。',
+        '「${blocker.title}」をプロジェクトにする依頼が反映されるまで、名前か呼び名が同じ案は、まとめて決められません。同期後に確かめるか、その案を外して決めてください。',
       );
     }
   }
@@ -146,7 +146,7 @@ extension HubControllerReviewRequests on HubController {
         final waiting = review!.approveBlocker(candidate);
         if (waiting != null) {
           throw StateError(
-            '「${waiting.title}」をまとめて決めた依頼が反映されるまで、名前か別名が同じこの案はプロジェクトにできません。同期後に確かめてください。',
+            '「${waiting.title}」をまとめて決めた依頼が反映されるまで、名前か呼び名が同じこの案はプロジェクトにできません。同期後に確かめてください。',
           );
         }
       }

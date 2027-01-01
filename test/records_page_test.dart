@@ -8,7 +8,9 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/marks.dart';
 import 'package:context_hub_client/ui/look/pick.dart';
+import 'package:context_hub_client/ui/undo.dart' show undoneNotice;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -574,6 +576,53 @@ void main() {
       expect((person.title, person.below), ('田中さん', null));
     });
 
+    testWidgets('「アイデア」では、メモの文と違うAIの要約だけを添える。編集する前のメモから作ったものは添えない', (t) async {
+      const root = Memo(
+            801,
+            '窓を開けて寝ると、よく眠れた。',
+            at: '2026-11-01T00:00:00Z',
+            idea: '夜は窓を開けておく',
+          ),
+          edit = Memo(
+            802,
+            '窓を閉めて寝ると、よく眠れた。',
+            at: '2026-11-02T00:00:00Z',
+            edits: 801,
+          ),
+          same = Memo(
+            803,
+            '旅行の前に、荷物の一覧を作る。',
+            at: '2026-11-03T00:00:00Z',
+            // 本体は、短いメモでは、メモの文をそのまま要約にする。
+            idea: '旅行の前に、荷物の一覧を作る。',
+          );
+      await _open(
+        t,
+        withMemoList(fixtureFiles(), [
+          root,
+          edit,
+          same,
+          Memo(
+            804,
+            'ベランダでトマトを育ててみたい。${'土と鉢の大きさ、日当たりも見ておく。' * 6}',
+            at: '2026-11-04T00:00:00Z',
+            idea: '家庭菜園を始める案',
+          ),
+        ]),
+      );
+      await press(t, at('search-kind-idea'));
+      String label(String start) => t.widget<HubPick>(row(start)).label;
+      expect(label('ベランダで'), contains('AIの要約: 家庭菜園を始める案'));
+      expect(label('旅行の前に'), isNot(contains('AIの要約')));
+      expect(label('窓を閉めて'), isNot(contains('AIの要約')));
+      // 開けば、前のメモから作ったものだと断ったうえで読める。
+      await press(t, row('窓を閉めて'));
+      expect(at('idea-before-edit'), findsOneWidget);
+      expect(pane(t), contains('夜は窓を開けておく'));
+      await press(t, row('ベランダで'));
+      expect(at('idea-before-edit'), findsNothing);
+    });
+
     testWidgets('種類か期間で絞ると、「いまの状態」は出さず、足したときの記録を並べる', (t) async {
       await _open(t, {
         ...nextVault(const [Seed('牛乳を買う')]),
@@ -868,6 +917,50 @@ void main() {
       expect(c.error, isNull);
     });
 
+    testWidgets('送った問いを取り消すと、書き始めていた次の問いを消さずに、その前に足す', (t) async {
+      final (_, access) = await _open(t, asked());
+      for (final (name, title) in [
+        ('ask', 'AIに聞く'),
+        ('research', '調べてまとめる'),
+      ]) {
+        Future<void> ask(String words) async {
+          await press(t, at('records-$name'));
+          await t.enterText(at('$name-question'), words);
+          await t.pumpAndSettle();
+        }
+
+        await ask('宿はいくつ見つけた？');
+        await press(t, at('$name-send'));
+        await ask('駅から歩ける？');
+        await press(t, find.widgetWithText(SnackBarAction, '取り消す'));
+        expect(access.requests, isEmpty, reason: name);
+        expect(question(t, name), '宿はいくつ見つけた？\n\n駅から歩ける？');
+        expect(
+          noticeText(t),
+          undoneNotice('書いたことは、「$title」の書きかけの前に足しました。'),
+        );
+        await press(t, at('ask-cancel'));
+      }
+    });
+
+    testWidgets('続けて2回押しても1回だけ送り、送っている間に書き足した文は残す', (t) async {
+      final (_, access) = await _open(t, asked());
+      await press(t, at('records-ask'));
+      await t.enterText(at('ask-question'), '宿はいくつ見つけた？');
+      await t.pumpAndSettle();
+      access.delay = const Duration(milliseconds: 400);
+      await t.tap(at('ask-send'));
+      await t.tap(at('ask-send'));
+      await passTime(t, const Duration(milliseconds: 100));
+      await t.enterText(at('ask-question'), '宿はいくつ見つけた？駅から歩ける？');
+      await passTime(t, const Duration(seconds: 3));
+      access.delay = Duration.zero;
+      await settleRows(t);
+      expect(access.sent.single.body.trim(), '宿はいくつ見つけた？');
+      await press(t, at('records-ask'));
+      expect(question(t), '宿はいくつ見つけた？駅から歩ける？');
+    });
+
     testWidgets('答えを1画面に広げて読み、言い方を変えて、もう一度聞ける', (t) async {
       await _open(t, asked());
       await press(t, row('バックアップは？、届きました'));
@@ -963,6 +1056,45 @@ void main() {
       await press(t, at('answer-again'));
       expect(question(t), 'バックアップは？');
     });
+  });
+
+  testWidgets('電話で文字を大きくしても、見出しは折り返さず、「絞り込み」は右の端に残る', (t) async {
+    t.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await _open(t, mixed(), size: _phone);
+    final title = t.renderObject<RenderParagraph>(
+      find.descendant(of: at('screen-title'), matching: find.byType(RichText)),
+    );
+    expect(title.size.height, lessThan(title.text.style!.fontSize! * 1.3 * 2));
+    final narrow = t.getRect(at('search-more'));
+    expect(narrow.left, greaterThan(0));
+    expect(narrow.right, lessThanOrEqualTo(_phone.width));
+    // 札を横に流しても、動かない。
+    await t.drag(at('search-kinds'), const Offset(-300, 0));
+    await t.pumpAndSettle();
+    expect(t.getRect(at('search-more')), narrow);
+    await press(t, at('search-more'));
+    expect(at('search-project'), findsOneWidget);
+  });
+
+  testWidgets('狭い画面で文字を大きくしても、カレンダーの日の数字が、隣とつながらない', (t) async {
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await _open(t, mixed(), size: const Size(320, 640));
+    await openRecordNav(t);
+    final month = hubToday().substring(0, 7);
+    for (final day in ['10', '11', '12', '28']) {
+      final cell = at('day-cell-$month-$day'),
+          number = t.renderObject<RenderParagraph>(
+            find.descendant(of: cell, matching: find.byType(RichText)),
+          );
+      expect(
+        number.getMaxIntrinsicWidth(double.infinity),
+        lessThanOrEqualTo(t.getSize(cell).width - 5),
+        reason: day,
+      );
+    }
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('狭い画面では、押した1件を下から出る面に出し、日付・ふりかえり・人は上の印から開く', (t) async {

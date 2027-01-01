@@ -206,6 +206,33 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('定義の画面は、押した文の欄まで送った所から開く', (t) async {
+    final files = withHints(fixtureFiles(), [('Syncthing', 4, 0)]);
+    final a = MemoryUIAccess();
+    await a.init();
+    await sample(t, a, files, size: const Size(390, 700));
+    await openDirect(t, 'project:$projectId');
+    await tapShown(t, find.byKey(const Key('project-outcome-empty')));
+    // 書く欄に止まっているので、そのまま書ける。
+    final outcome = find.byKey(const Key('definition-outcome'));
+    expect(outcome.hitTestable(), findsOneWidget);
+    expect(
+      FocusManager.instance.primaryFocus!.context!
+          .findAncestorWidgetOfExactType<TextField>()!
+          .key,
+      const Key('definition-outcome'),
+    );
+    await t.tap(find.byKey(const Key('dialog-close')));
+    await t.pumpAndSettle();
+    await openProjectMore(t);
+    await tapShown(t, find.byKey(const Key('project-keyword-hints')));
+    expect(find.text('キーワードの候補').hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const Key('keyword-hint-add-syncthing')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('「候補にしない」に対応していない本体では、加えるだけを出す', (t) async {
     final files = withHints(fixtureFiles(), [
       ('Syncthing', 4, 0),

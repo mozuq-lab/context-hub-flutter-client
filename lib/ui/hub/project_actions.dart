@@ -15,12 +15,13 @@ import '../dialogs/project_merge_dialog.dart';
 import '../dialogs/project_status_dialog.dart';
 import '../generated_view.dart';
 import '../notice.dart';
+import '../parts.dart';
 import '../send_written.dart';
 import '../undo.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
-/// プロジェクトへの操作（NOWの競合の片付け・状態・名前と別名・統合・領域・作業記録の下書き）と、経緯・資料の画面を開く操作。
+/// プロジェクトへの操作（NOWの競合の片付け・状態・名前と呼び名・統合・領域・作業記録の下書き）と、経緯・資料の画面を開く操作。
 extension HubProjectActions on HubViewState {
   Future<void> resolveConflict(HubProject project, NowConflict conflict) async {
     if (!await confirmAction(
@@ -238,7 +239,11 @@ extension HubProjectActions on HubViewState {
     }
   }
 
-  Future<void> changeDefinition(HubProject project) async {
+  /// 名前・呼び名・キーワードと、「どうなったら終わりか」「やらないこと」を書き直す。[at]は、開いたときに見せるところ。
+  Future<void> changeDefinition(
+    HubProject project, {
+    DefinitionPart? at,
+  }) async {
     if (project.definitionHash == null) return;
     // 開くたびに控える、いまの定義（書いている間に、別の端末などで変わっていたら、書いた内容をその定義に合わせる）。
     var seen = project;
@@ -250,6 +255,7 @@ extension HubProjectActions on HubViewState {
         seen = repo.projects[project.id] ?? project;
         return ProjectDefinitionDialog(
           project: seen,
+          at: at,
           initial: written == null ? null : rebaseDefinition(written, seen),
           outcomeLimits: repo.intakeFeatures.projectOutcome,
           notDoingLimits: repo.intakeFeatures.notDoingLimits,
@@ -288,9 +294,9 @@ extension HubProjectActions on HubViewState {
   Future<void> mergeProject(HubProject project) async {
     final hash = project.definitionHash;
     if (hash == null) return;
-    final into = await showDialog<HubProject>(
-      context: context,
-      builder: (_) => ProjectMergeDialog(
+    final into = await showForm<HubProject>(
+      context,
+      (_) => ProjectMergeDialog(
         project: project,
         candidates: [
           for (final p in repo.orderedProjects)
@@ -341,9 +347,9 @@ extension HubProjectActions on HubViewState {
   Future<void> changeArea(HubProject project) async {
     final hash = project.definitionHash;
     if (hash == null) return;
-    final choice = await showDialog<({String? area})>(
-      context: context,
-      builder: (_) => AreaDialog(
+    final choice = await showForm<({String? area})>(
+      context,
+      (_) => AreaDialog(
         current: project.area,
         choices: () => repo.areasInUse,
         editVocabulary: editAreaVocabulary,

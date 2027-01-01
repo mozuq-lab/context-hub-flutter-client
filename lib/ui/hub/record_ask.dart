@@ -9,6 +9,7 @@ import '../answer_view.dart';
 import '../ask_before.dart';
 import '../look/buttons.dart';
 import '../look/ends_row.dart';
+import '../look/field_name.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/keep_in_view.dart';
@@ -21,6 +22,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
 import '../undo.dart';
+import '../write_end.dart' show joinWriting;
 import 'columns.dart';
 import 'hub_view.dart';
 import 'next_pane.dart';
@@ -141,22 +143,26 @@ extension HubRecordAsk on HubViewState {
     return [
       ArrowsLeaveField(
         controller: draft.question,
-        child: TextField(
-          key: Key('$name-question'),
+        child: FieldName(
+          ask ? 'AIに聞くこと' : '調べてほしいこと',
           controller: draft.question,
-          focusNode: nextLine(_field),
-          minLines: 2,
-          maxLines: 6,
-          style: style,
-          // 上限は本体と同じくUTF-16の長さで数える。
-          inputFormatters: [Utf16LengthLimit(max)],
-          buildCounter: utf16Counter(draft.question, max),
-          decoration: InputDecoration(
-            hintText: ask
-                ? '例: バックアップは結局どういう方式にしたんだっけ'
-                : '例: 家庭用NASのバックアップ方式の選択肢を、費用と手間で比べて',
-            hintMaxLines: 3,
-            hintStyle: look.bodyStyle.copyWith(color: look.mute),
+          child: TextField(
+            key: Key('$name-question'),
+            controller: draft.question,
+            focusNode: nextLine(_field),
+            minLines: 2,
+            maxLines: 6,
+            style: style,
+            // 上限は本体と同じくUTF-16の長さで数える。
+            inputFormatters: [Utf16LengthLimit(max)],
+            buildCounter: utf16Counter(draft.question, max),
+            decoration: InputDecoration(
+              hintText: ask
+                  ? '例: バックアップは結局どういう方式にしたんだっけ'
+                  : '例: 家庭用NASのバックアップ方式の選択肢を、費用と手間で比べて',
+              hintMaxLines: 3,
+              hintStyle: look.bodyStyle.copyWith(color: look.mute),
+            ),
           ),
         ),
       ),
@@ -264,7 +270,7 @@ extension HubRecordAsk on HubViewState {
         how = [
           if (tools.contains('web_search')) '検索',
           if (tools.contains('web_fetch')) 'ページの取得',
-          if (tools.contains('browser')) 'ブラウザでページを開くこと',
+          if (tools.contains('browser')) 'ブラウザーでページを開くこと',
         ];
     return [
       '次の反映のときに、AIがWebを調べて、資料の下書きを書きます（${how.isEmpty ? '' : '${how.join('・')}を使います。'}数分かかり、AIとWeb検索の利用料がかかります）。',
@@ -323,9 +329,16 @@ extension HubRecordAsk on HubViewState {
           result,
           ask ? '問いを送りました。答えは、次の反映で届きます。' : '調べるよう頼みました。下書きは、次の反映で届きます。',
           undone: () {
-            if (draft.question.text.trim().isNotEmpty) return null;
+            // 次の問いを書き始めていれば、消さずに、その前に足す。
+            final next = draft.question.text, both = joinWriting(written, next);
+            draft.question.value = TextEditingValue(
+              text: both,
+              selection: TextSelection.collapsed(offset: both.length),
+            );
+            if (next.trim().isNotEmpty) {
+              return '書いたことは、「${ask ? 'AIに聞く' : '調べてまとめる'}」の書きかけの前に足しました。';
+            }
             draft
-              ..question.text = written
               ..project = project
               ..records = records;
             return wordsKept;

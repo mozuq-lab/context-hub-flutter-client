@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-
 import '../../app/controller.dart';
 import '../../core/calendar.dart';
 import '../../core/due_load.dart';
@@ -11,7 +9,9 @@ import '../../core/parser.dart' show clip;
 import '../../core/rebase.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart' show CaptureResult;
+import '../ask_before.dart';
 import '../dialogs/blocks_dialog.dart';
+import '../dialogs/choose_dialog.dart';
 import '../dialogs/contexts_dialog.dart';
 import '../dialogs/effort_dialog.dart';
 import '../dialogs/exclude_dialog.dart';
@@ -55,7 +55,7 @@ extension HubItemActions on HubViewState {
     if ((item.section != 'next' || item.repeating || c.confirmComplete) &&
         !await confirmAction(
           label,
-          '${item.shown}\n\nこの項目を、片付けたことへ移すよう依頼します。元のメモは変わりません。',
+          '${item.shown}\n\nこの項目を、片付けたことへ移すよう依頼します。もとのメモは変わりません。',
           label,
         )) {
       return null;
@@ -112,9 +112,9 @@ extension HubItemActions on HubViewState {
 
   /// 手間の目安を選んで依頼する。目安は本人が選び、AIは推測しない。[projectId]は項目の置き場（プロジェクト未定もある）。
   Future<void> effortItem(String projectId, NowItemRef item) async {
-    final choice = await showDialog<({String? effort})>(
-      context: context,
-      builder: (_) => EffortDialog(item: item),
+    final choice = await showForm<({String? effort})>(
+      context,
+      (_) => EffortDialog(item: item),
     );
     if (choice == null || !mounted) return;
     try {
@@ -139,9 +139,9 @@ extension HubItemActions on HubViewState {
   /// 場所・道具の札を選んで依頼する。札は本人が選び、AIは付けない。語彙の一覧もここから変えられる。
   /// [projectId]は項目の置き場（プロジェクト未定もある）。
   Future<void> contextsItem(String projectId, NowItemRef item) async {
-    final choice = await showDialog<({List<String>? contexts})>(
-      context: context,
-      builder: (_) => ContextsDialog(
+    final choice = await showForm<({List<String>? contexts})>(
+      context,
+      (_) => ContextsDialog(
         item: item,
         vocabulary: () => repo.contextVocabulary,
         editVocabulary: editContextVocabulary,
@@ -426,42 +426,23 @@ extension HubItemActions on HubViewState {
       notice(context, '移せる進行中のプロジェクトがありません。');
       return;
     }
-    final to = await showDialog<String>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        key: const Key('move-action-dialog'),
-        titlePadding: closableTitlePadding,
-        title: closableTitle(
-          Text(fromScope == unassignedScope ? 'プロジェクトへ移す' : 'ほかのプロジェクトへ移す'),
-          () => Navigator.of(dialog).pop(),
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(
-              '${item.shown}\n\n移す先を選んでください。${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先に引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先に引き継ぎます。'}「今日の3つ」に選んでいれば、選んだままです。元に戻すときは、移した先でもう一度移します。',
-              style: const TextStyle(fontSize: 13, height: 1.6),
-            ),
+    final to = await chooseOne(
+      context,
+      name: 'move-action-dialog',
+      title: fromScope == unassignedScope ? 'プロジェクトへ移す' : 'ほかのプロジェクトへ移す',
+      about: item.shown,
+      note:
+          '${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先に引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先に引き継ぎます。'}「今日の3つ」に選んでいれば、選んだままです。元に戻すときは、移した先でもう一度移します。',
+      choices: [
+        for (final t in targets)
+          (
+            key: 'move-action-to-${t.id}',
+            id: t.id,
+            label: t.title,
+            note: null,
+            able: true,
           ),
-          for (final t in targets)
-            SimpleDialogOption(
-              key: Key('move-action-to-${t.id}'),
-              onPressed: () => Navigator.of(dialog).pop(t.id),
-              child: Text(t.title),
-            ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: TextButton(
-                key: const Key('move-action-cancel'),
-                onPressed: () => Navigator.of(dialog).pop(),
-                child: const Text('やめる'),
-              ),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
     if (to == null || !mounted) return;
     try {
@@ -500,9 +481,9 @@ extension HubItemActions on HubViewState {
     ];
     final max = repo.intakeFeatures.blocksMax ?? itemBlocksMax;
     final choice =
-        await showDialog<({List<({String scope, String key})>? after})>(
-          context: context,
-          builder: (_) => BlocksDialog(
+        await showForm<({List<({String scope, String key})>? after})>(
+          context,
+          (_) => BlocksDialog(
             item: item,
             choices: choices,
             max: max < itemBlocksMax ? max : itemBlocksMax,
@@ -706,7 +687,7 @@ extension HubItemActions on HubViewState {
     final repeatable = repo.intakeFeatures.repeat,
         firmable = repo.intakeFeatures.firmness;
     final value =
-        await showDialog<
+        await showForm<
           ({
             String? due,
             String? reviewAfter,
@@ -714,8 +695,8 @@ extension HubItemActions on HubViewState {
             String? firmness,
           })
         >(
-          context: context,
-          builder: (_) => ScheduleDialog(
+          context,
+          (_) => ScheduleDialog(
             item: item,
             repeatSupported: repeatable,
             weekdaysSupported: repo.intakeFeatures.repeatWeekdays,
@@ -775,34 +756,15 @@ extension HubItemActions on HubViewState {
     String action,
   ) async {
     if (c.confirmComplete) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (dialog) => HubAlertDialog(
-          title: Text(occurrenceActionLabels[action]!),
-          onClose: () => Navigator.pop(dialog),
-          content: SizedBox(
-            width: 480,
-            child: DialogScroll(
-              child: Text(
-                '${item.shown}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
-                '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは、「ほか」の「繰り返しをやめる」を使ってください。',
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('やめる'),
-            ),
-            FilledButton(
-              key: Key('round-$action-confirm'),
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(occurrenceActionLabels[action]!),
-            ),
-          ],
-        ),
+      final ok = await askBefore(
+        context,
+        occurrenceActionLabels[action]!,
+        '${item.shown}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
+        '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは、「ほか」の「繰り返しをやめる」を使ってください。',
+        occurrenceActionLabels[action]!,
+        name: 'round-$action-confirm',
       );
-      if (ok != true || !mounted) return;
+      if (!ok || !mounted) return;
     }
     try {
       final result = await c.requestItemOccurrence(

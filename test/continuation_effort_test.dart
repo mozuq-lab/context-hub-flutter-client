@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/select.dart';
 import 'package:context_hub_client/ui/views.dart' show RecordView;
 import 'capture_test.dart' show TempAccess, location;
 import 'nav_helpers.dart';
@@ -310,7 +311,11 @@ void main() {
           parent.metadata['project'] as String,
         )]!
         .title;
-    expect(find.text('前のメモと同じ（$title）'), findsOneWidget);
+    final select = tester.widget<HubSelect<String>>(
+      find.byKey(const Key('memo-project')),
+    );
+    expect(select.shown, '$title（前と同じ）');
+    expect(select.options.first.label, '前のメモと同じ（$title）');
     await tester.enterText(find.byType(TextField).first, '続きのメモ');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save-memo')));

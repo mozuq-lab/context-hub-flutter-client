@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/tags.dart';
+import '../look/field_name.dart';
 import '../look/focus_block.dart';
 import '../look/look.dart';
 import '../look/tap.dart';
@@ -28,11 +29,20 @@ class _TagChooser extends StatefulWidget {
 }
 
 class _TagChooserState extends State<_TagChooser> {
-  String filter = '';
+  final _filter = TextEditingController();
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final look = HubLook.of(context);
-    final words = tagKey(filter.trim().replaceFirst(RegExp(r'^[#＃]'), ''));
+    final words = tagKey(
+      _filter.text.trim().replaceFirst(RegExp(r'^[#＃]'), ''),
+    );
     final shown = widget.choices
         .where((t) => words.isEmpty || t.key.contains(words))
         .toList();
@@ -53,17 +63,22 @@ class _TagChooserState extends State<_TagChooser> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
-                  key: const Key('tag-chooser-filter'),
-                  autofocus: true,
-                  textInputAction: TextInputAction.search,
-                  decoration: const InputDecoration(
-                    hintText: 'タグの名前で絞り込む',
-                    prefixIcon: Icon(Icons.tag, size: 20),
+                FieldName(
+                  'タグの名前で絞り込む',
+                  controller: _filter,
+                  child: TextField(
+                    key: const Key('tag-chooser-filter'),
+                    controller: _filter,
+                    autofocus: true,
+                    textInputAction: TextInputAction.search,
+                    decoration: const InputDecoration(
+                      hintText: 'タグの名前で絞り込む',
+                      prefixIcon: Icon(Icons.tag, size: 20),
+                    ),
+                    // 確定しても欄から外れない（続けて直せるように）。
+                    onEditingComplete: () {},
+                    onChanged: (_) => setState(() {}),
                   ),
-                  // 確定しても欄から外れない（続けて直せるように）。
-                  onEditingComplete: () {},
-                  onChanged: (v) => setState(() => filter = v),
                 ),
                 const SizedBox(height: 8),
                 Flexible(

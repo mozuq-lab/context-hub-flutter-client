@@ -145,7 +145,6 @@ class _WaitDialogState extends State<WaitDialog> {
                   labelText: '相手（任意）',
                   helperText:
                       '名前はVaultに残り、同期先の端末とバックアップにも入ります。気になる場合はイニシャルなどで書いてください。',
-                  helperMaxLines: 3,
                   errorText: whoProblem,
                 ),
                 onChanged: (_) => setState(() {}),
@@ -191,7 +190,6 @@ class _WaitDialogState extends State<WaitDialog> {
                   labelText: '見直す日（任意）',
                   hintText: 'YYYY-MM-DD',
                   helperText: 'この日になると、「確認」で返事が来たかを聞きます。',
-                  helperMaxLines: 2,
                   errorText: reviewProblem,
                   suffixIcon: review.text.isEmpty
                       ? null

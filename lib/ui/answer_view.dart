@@ -491,7 +491,7 @@ class AnswerDetail extends StatelessWidget {
     return HubTap(
       key: Key('research-source-${s.ref}'),
       radius: 6,
-      label: '$shown、${host.isEmpty ? s.url : host}を、ブラウザで開く',
+      label: '$shown、${host.isEmpty ? s.url : host}を、ブラウザーで開く',
       onTap: () => openWebPage(context, c, s.url),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: look.touch ? 48 : 32),

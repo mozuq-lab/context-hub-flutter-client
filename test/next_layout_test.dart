@@ -392,9 +392,12 @@ void main() {
           ),
       ], size: size);
       final list = tester.getRect(find.byType(ListView).first);
-      for (final (what, finder) in [
-        ('帯', find.byKey(Key('next-day-${_day(1)}'))),
-        ('札', find.byKey(const Key('effort-filter-all'))),
+      // 札の末尾の「…」は、札を流しても右の端に残す。札は、そのすぐ手前まで流せる。
+      final more = tester.getRect(find.byKey(const Key('next-filters-more')));
+      expect(more.right, lessThanOrEqualTo(list.right));
+      for (final (what, finder, right) in [
+        ('帯', find.byKey(Key('next-day-${_day(1)}')), list.right),
+        ('札', find.byKey(const Key('effort-filter-all')), more.left),
       ]) {
         final view = tester.getRect(
           find
@@ -409,7 +412,7 @@ void main() {
               .first,
         );
         expect(view.left, list.left, reason: what);
-        expect(view.right, list.right, reason: what);
+        expect(view.right, right, reason: what);
       }
       expect(tester.takeException(), isNull);
     });

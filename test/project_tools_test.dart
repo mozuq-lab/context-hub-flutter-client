@@ -351,7 +351,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('project-create-submit')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('名前・別名と重なります'), findsOneWidget);
+    expect(find.textContaining('名前・呼び名と重なります'), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('project-create-title')),
       '家庭菜園',

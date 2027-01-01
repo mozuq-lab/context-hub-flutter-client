@@ -525,7 +525,6 @@ void main() {
     );
     access.requests.clear();
     // 備えを次の一手に足す（追加の画面に備えの文が入っている）。
-    expect(find.byKey(const Key('concern-prep-action')), findsOneWidget);
     await tester.tap(find.byKey(const Key('concern-prep-action-add')));
     await tester.pumpAndSettle();
     expect(find.text('印刷所に1週間の延長を相談する'), findsWidgets);
@@ -549,8 +548,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('concern-add')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('concern-text-0')), ' 締切 ');
+    // 懸念の文が要ることは、足したばかりの行では言わず、備えだけを書いた行で伝える。
+    String? problem() => tester
+        .widget<TextField>(find.byKey(const Key('concern-text-0')))
+        .decoration!
+        .errorText;
+    expect(problem(), isNull);
     await tester.enterText(find.byKey(const Key('concern-prep-0')), '延長を相談');
+    await tester.pumpAndSettle();
+    expect(problem(), isNotNull);
+    await tester.enterText(find.byKey(const Key('concern-text-0')), ' 締切 ');
     await tester.enterText(
       find.byKey(const Key('concern-review-on-0')),
       addScheduleDays(hubToday(), -1),

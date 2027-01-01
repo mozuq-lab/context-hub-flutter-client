@@ -141,6 +141,17 @@ extension HubPeriods on HubViewState {
                 ),
               ),
             ),
+            if (!future && s.counts.inputs > 0)
+              nextInset(
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: PhraseText(
+                    '書いた数には、足したやることと、AIの作業の記録も入っています。',
+                    key: const Key('period-counts-note'),
+                    style: look.noteStyle,
+                  ),
+                ),
+              ),
             if (!s.isEmpty) ...[
               if (year) _months(s, frame),
               if (view.marks.isNotEmpty) _marks(view, frame),
@@ -448,9 +459,10 @@ extension HubPeriods on HubViewState {
             // 残りが1件だけなら、畳まずに出す。
             all =
             lines.length <= shown + 1,
-        beyond = view.beyond;
+        beyond = view.beyond,
+        title = view.alsoDecided ? 'ほかに片付けたこと' : '片付けたこと';
     return screenPart(name, [
-      _head('done', '片付けたこと', count: view.doneCount),
+      _head('done', title, count: view.doneCount),
       if (!all && lines.first.row.highlight)
         nextInset(
           Padding(
@@ -469,7 +481,7 @@ extension HubPeriods on HubViewState {
           lines.length,
           (i) => lines[i].id,
           key: const Key('period-done-more'),
-          title: '片付けたことの、',
+          title: '$titleの、',
           first: _done,
         )
       else if (beyond > 0)

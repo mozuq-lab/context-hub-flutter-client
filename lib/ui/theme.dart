@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 
 import '../core/appearance.dart';
+import 'look/icons.dart';
 import 'look/look.dart';
 import 'look/tap.dart' show keyboardMoves;
 
@@ -157,6 +158,11 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
     canvasColor: look.bg,
     visualDensity: VisualDensity.standard,
     dividerTheme: DividerThemeData(color: look.line, space: 1),
+    // 標準の「戻る」「閉じる」のボタンも、アプリの印で出す。
+    actionIconTheme: ActionIconThemeData(
+      backButtonIconBuilder: (_) => const HubIcon(HubIcons.back),
+      closeButtonIconBuilder: (_) => const HubIcon(HubIcons.close),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: look.bg,
       foregroundColor: look.ink,
@@ -385,8 +391,9 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
       helperStyle: textTheme.bodySmall,
       counterStyle: textTheme.bodySmall,
       errorStyle: textTheme.bodySmall?.copyWith(color: look.shu),
-      helperMaxLines: 4,
-      errorMaxLines: 4,
+      // 説明や誤りの文は、途中で切らない（欄ごとに決めない）。
+      helperMaxLines: 12,
+      errorMaxLines: 12,
       border: OutlineInputBorder(borderRadius: small),
       enabledBorder: OutlineInputBorder(
         borderRadius: small,

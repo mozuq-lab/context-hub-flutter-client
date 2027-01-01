@@ -98,9 +98,8 @@ class _ProgressDialogState extends State<ProgressDialog> {
                   counterText:
                       '${note.text.trim().length}/${widget.noteMaxChars}',
                   labelText: 'どこまで進んだか（任意）',
-                  hintText: '例: 見積もりの表は半分まで。残りは単価の確認',
+                  hintText: '例: 表は半分まで。残りは単価',
                   helperText: '次に手を付けるときの自分へのメモです。AIに渡す文章には載りません。',
-                  helperMaxLines: 3,
                   errorText: noteProblem,
                   suffixIcon: note.text.isEmpty
                       ? null

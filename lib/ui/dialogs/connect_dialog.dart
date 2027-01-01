@@ -34,10 +34,7 @@ String? remoteNote(RemoteStatus s) {
 
 /// Mac miniの窓口のURLと合鍵を入れて、つなぐ。
 Future<void> showConnectRemote(BuildContext context, HubController c) =>
-    showDialog<void>(
-      context: context,
-      builder: (context) => _ConnectDialog(controller: c),
-    );
+    showForm<void>(context, (context) => _ConnectDialog(controller: c));
 
 class _ConnectDialog extends StatefulWidget {
   const _ConnectDialog({required this.controller});
@@ -140,7 +137,6 @@ class _ConnectDialogState extends State<_ConnectDialog> {
                 helperText: again
                     ? '同じURLなら、空のままで前に入れた合鍵を使います。'
                     : 'Mac miniで ctx app-server token を実行すると表示されます。',
-                helperMaxLines: 3,
               ),
             ),
             if (problem case final text?)

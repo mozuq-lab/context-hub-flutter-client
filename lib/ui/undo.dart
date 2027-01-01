@@ -10,9 +10,9 @@ import '../core/parser.dart' show clip;
 import '../core/repository.dart';
 import '../core/review_candidates.dart';
 import '../storage/capture_service.dart';
+import 'ask_before.dart';
 import 'labels.dart' show intakeParts;
 import 'notice.dart';
-import 'parts.dart';
 
 /// 保存の結果を確かめられなかった依頼の案内。「取り消す」は出さず、「反映待ち」で確かめてもらう。
 const unsavedNotice = '保存できたか確かめられません。「反映待ち」で確かめてください。';
@@ -554,35 +554,14 @@ Future<bool> _askBack(
   String about, {
   String before = '',
   String after = '',
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (dialog) => HubAlertDialog(
-        title: const Text('元に戻す'),
-        onClose: () => Navigator.pop(dialog, false),
-        content: SizedBox(
-          width: 520,
-          child: DialogScroll(
-            child: Text(
-              '${ways.length == 1 ? repo.reversalName(ways.single) ?? about : about}\n\n'
-              '$before${reversalWords(repo, ways, about)}よう依頼しますか。${_besides(repo, ways)}$after',
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('やめる'),
-          ),
-          FilledButton(
-            key: const Key('undo-reopen'),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('戻す'),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+}) => askBefore(
+  context,
+  '元に戻す',
+  '${ways.length == 1 ? repo.reversalName(ways.single) ?? about : about}\n\n'
+      '$before${reversalWords(repo, ways, about)}よう依頼しますか。${_besides(repo, ways)}$after',
+  '戻す',
+  name: 'undo-reopen',
+);
 
 /// まとめて送った結果を案内する。全部送れたら[done]と「取り消す」、送れなかったものがあれば、その件数と理由を添える。
 /// [undoneEach]は、取り消せた依頼ごとに行うこと（[requestNotice]と同じ）。

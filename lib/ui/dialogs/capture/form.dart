@@ -29,6 +29,11 @@ extension _CaptureForm on _CaptureDialogState {
               // 上の知らせが増えたり減ったりしても、書き方を替えても、書いているところを作り直さない。
               key: const ValueKey('write-field'),
               name: const Key('memo-text'),
+              label: switch (way) {
+                WriteWay.memo => widget.answer != null ? '答え' : 'メモの文',
+                WriteWay.action => 'やることの文',
+                WriteWay.think => 'AIと考えるきっかけ',
+              },
               controller: text,
               focusNode: _textFocus,
               hint: switch (way) {
@@ -119,7 +124,7 @@ extension _CaptureForm on _CaptureDialogState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('今週の気づきの問い（AIの推定）', style: look.noteStyle),
+              Text('今週の気づきの問い（AIの推測）', style: look.noteStyle),
               Text(answer.question, style: look.rowStyle),
             ],
           ),
@@ -281,7 +286,15 @@ extension _CaptureForm on _CaptureDialogState {
       label: 'プロジェクト',
       icon: HubIcons.project,
       expand: expand,
+      // 下の帯に置く欄はこれだけなので、長い名前も読めるように広げる。
+      widest: 260,
       value: project ?? '',
+      // 閉じているときは、狭くてもどのプロジェクトかが分かるよう、名前を先に出す。
+      shown: switch (_inheritedTitle) {
+        final title? when project == null && widget.about == null =>
+          '$title（前と同じ）',
+        _ => null,
+      },
       options: [
         // 続きでは、指定しなければ本体が前のメモのプロジェクトを引き継ぐので、そのとおりに示す。
         (

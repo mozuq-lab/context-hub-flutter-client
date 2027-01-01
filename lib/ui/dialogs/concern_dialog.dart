@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../ask_before.dart';
 import '../hub/action_add.dart';
 import '../notice.dart';
 import '../parts.dart';
@@ -45,13 +46,14 @@ class _ConcernRow {
   _ConcernRow(Concern? c, [Concern? original])
     : original = original ?? (c?.id == null ? null : c),
       weight = c?.weight ?? 'medium',
-      text = TextEditingController(text: c?.text ?? ''),
+      text = RequiredText(text: c?.text ?? ''),
       sign = TextEditingController(text: c?.sign ?? ''),
       prep = TextEditingController(text: c?.prep ?? ''),
       reviewOn = TextEditingController(text: c?.reviewOn ?? '');
   final Concern? original;
   String weight;
-  final TextEditingController text, sign, prep, reviewOn;
+  final RequiredText text;
+  final TextEditingController sign, prep, reviewOn;
 
   void dispose() {
     text.dispose();
@@ -157,17 +159,18 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
     String label,
     String hint,
     int max,
-    String? problem,
-  ) => TextField(
+    String? problem, {
+    String? helper,
+  }) => TextField(
     key: key,
     controller: controller,
     decoration: InputDecoration(
       labelText: label,
       hintText: hint,
+      helperText: helper,
       // 本体と同じく、絵文字などはUTF-16の長さで数える（maxLengthは見た目の文字数で数えるため使わない）。
       counterText: '${controller.text.trim().length}/$max',
       errorText: problem,
-      errorMaxLines: 2,
     ),
     onChanged: (_) => setState(() {}),
   );
@@ -190,9 +193,9 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
                     Key('concern-text-$index'),
                     r.text,
                     '起きたら困ること',
-                    '例: 印刷所の締切に原稿が間に合わない',
+                    '例: 原稿が遅れる',
                     widget.textMaxChars,
-                    textProblem(r),
+                    r.text.shown(textProblem(r), [r.sign, r.prep, r.reviewOn]),
                   ),
                 ),
                 IconButton(
@@ -214,7 +217,7 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.only(top: 8, right: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -222,22 +225,25 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
                     Key('concern-sign-$index'),
                     r.sign,
                     '兆し（任意）',
-                    '何が見えたら危ないか。例: 第3章が月末に終わっていない',
+                    '例: 月末に第3章が未完了',
                     widget.signMaxChars,
                     lineProblem(r.sign, widget.signMaxChars),
+                    helper: '何が見えたら危ないか',
                   ),
+                  const SizedBox(height: 8),
                   _field(
                     Key('concern-prep-$index'),
                     r.prep,
                     '備え（任意）',
-                    '起きたらどうするか。例: 印刷所に1週間の延長を相談する',
+                    '例: 印刷所に延長を相談する',
                     widget.prepMaxChars,
                     lineProblem(r.prep, widget.prepMaxChars),
+                    helper: '起きたらどうするか',
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Wrap(
                     spacing: 12,
-                    runSpacing: 6,
+                    runSpacing: 10,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       SegmentedButton<String>(
@@ -263,7 +269,6 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
                             labelText: '見直す日（任意）',
                             hintText: 'YYYY-MM-DD',
                             errorText: reviewOnProblem(r),
-                            errorMaxLines: 2,
                           ),
                           onChanged: (_) => setState(() {}),
                         ),
@@ -306,7 +311,10 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
                 style: noteStyle(context),
               ),
               const SizedBox(height: 10),
-              for (var i = 0; i < rows.length; i++) _row(i),
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                _row(i),
+              ],
               ...overLimit(context, '懸念', rows.length, widget.max, '件'),
               if (rows.length < widget.max)
                 TextButton.icon(
@@ -606,10 +614,9 @@ Future<void> reviewProjectConcern(
     notice(context, '選んだ懸念がありません。表示を確認してから操作してください。');
     return;
   }
-  final review = await showDialog<ConcernReview>(
-    context: context,
-    builder: (_) =>
-        ConcernReviewDialog(projectTitle: project.title, concern: concern),
+  final review = await showForm<ConcernReview>(
+    context,
+    (_) => ConcernReviewDialog(projectTitle: project.title, concern: concern),
   );
   if (review == null || !context.mounted) return;
   final id = concern.id!;
@@ -646,31 +653,14 @@ Future<void> reviewProjectConcern(
       !context.mounted) {
     return;
   }
-  final add = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => HubAlertDialog(
-      key: const Key('concern-prep-action'),
-      title: const Text('備えを次の一手に足しますか'),
-      onClose: () => Navigator.pop(dialog),
-      content: SizedBox(
-        width: 480,
-        child: DialogScroll(
-          child: Text('「$prep」を${project.title}の次の一手に足します。次の画面で文を直せます。'),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog),
-          child: const Text('足さない'),
-        ),
-        FilledButton(
-          key: const Key('concern-prep-action-add'),
-          onPressed: () => Navigator.pop(dialog, true),
-          child: const Text('次の一手に足す'),
-        ),
-      ],
-    ),
+  final add = await askBefore(
+    context,
+    '備えを次の一手に足しますか',
+    '「$prep」を${project.title}の次の一手に足します。次の画面で文を直せます。',
+    '次の一手に足す',
+    keep: '足さない',
+    name: 'concern-prep-action-add',
   );
-  if (add != true || !context.mounted) return;
+  if (!add || !context.mounted) return;
   await showActionAdd(context, c, project: project, initialTexts: [prep]);
 }

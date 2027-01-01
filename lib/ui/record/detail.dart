@@ -607,14 +607,16 @@ class _RecordDetailState extends State<RecordDetail> {
                   child: SelectableText(
                     [
                       shown.sourceId,
-                      if (shown.id != root.id) '元の記録: ${root.sourceId}',
+                      if (shown.id != root.id) 'もとの記録: ${root.sourceId}',
                       shown.path,
                       '${originLabel(root.origin)}・${root.pending ? pendingMemoLabel(root) : recordStateLabel(shown)}',
                       '入力元: ${root.source}',
                       recordTimeLines(root),
                       if (!root.pending) ...[
-                        'Mac miniが受け取った時刻: ${timeLabel(shown.receivedAt)}',
-                        '生成: ${timeLabel(shown.generatedAt)}',
+                        if (shown.receivedAt != null)
+                          'Mac miniが受け取った時刻: ${timeLabel(shown.receivedAt)}',
+                        if (shown.generatedAt != null)
+                          'Mac miniが作った時刻: ${timeLabel(shown.generatedAt)}',
                       ],
                     ].join('\n'),
                     key: const Key('record-source'),

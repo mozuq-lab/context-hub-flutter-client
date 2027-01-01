@@ -104,16 +104,17 @@ class _PersonDialogState extends State<PersonDialog> {
                   hintText: '例: 田中さん',
                 ),
               ),
+              const SizedBox(height: 8),
               TextField(
                 key: const Key('person-aliases'),
                 controller: aliases,
                 minLines: 2,
                 maxLines: 5,
                 decoration: InputDecoration(
-                  labelText: '呼び名（1行に1つ、または読点で区切る）',
+                  labelText: '呼び名（1行に1つ）',
                   hintText: '例: 田中\nTanaka',
                   helperText:
-                      '${next.aliases.length}/${PersonDraft.maxAliases}件',
+                      '読点（、）でも区切れます・${next.aliases.length}/${PersonDraft.maxAliases}件',
                 ),
               ),
               const SizedBox(height: 12),

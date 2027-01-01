@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../ask_before.dart';
 import '../parts.dart';
 import '../save_checks.dart';
 import '../send_written.dart';
@@ -104,7 +105,6 @@ class _ProjectCurrentDialogState extends State<ProjectCurrentDialog> {
                   counterText:
                       '${lines.length}/${widget.maxLines}行・1行 $longest/${widget.maxChars}文字',
                   errorText: problem,
-                  errorMaxLines: 2,
                 ),
                 onChanged: (_) => setState(() {}),
               ),
@@ -206,31 +206,10 @@ Future<void> editProjectCurrent(
   );
 }
 
-Future<bool> _confirmClear(BuildContext context) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (dialog) => HubAlertDialog(
-        title: const Text('書いた現在地を下げる'),
-        onClose: () => Navigator.pop(dialog, false),
-        content: const SizedBox(
-          width: 520,
-          child: DialogScroll(
-            child: Text(
-              '自分で書いた現在地を、プロジェクトの「現在地」から外します。AIの作業の記録から読み取った現在地はそのまま残り、書いた文は経緯に残ります。',
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('やめる'),
-          ),
-          FilledButton(
-            key: const Key('project-current-clear-confirm'),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('下げる'),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+Future<bool> _confirmClear(BuildContext context) => askBefore(
+  context,
+  '書いた現在地を下げる',
+  '自分で書いた現在地を、プロジェクトの「現在地」から外します。AIの作業の記録から読み取った現在地はそのまま残り、書いた文は経緯に残ります。',
+  '下げる',
+  name: 'project-current-clear-confirm',
+);

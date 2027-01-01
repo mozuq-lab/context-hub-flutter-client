@@ -6,6 +6,7 @@ import '../../core/repository.dart';
 import '../dialogs/project_resume_dialog.dart';
 import '../look/look.dart';
 import '../look/selectable_phrase.dart';
+import '../parts.dart';
 import 'hub_view.dart';
 import 'next_row.dart' show nextWritten;
 import 'someday_page.dart';
@@ -38,9 +39,9 @@ extension HubProjectResume on HubViewState {
   Future<void> restProject(SomedayEntry e) async {
     final limits = repo.intakeFeatures.resumeLimits;
     if (limits == null) return;
-    final choice = await showDialog<({String? on})>(
-      context: context,
-      builder: (_) => ProjectRestDialog(
+    final choice = await showForm<({String? on})>(
+      context,
+      (_) => ProjectRestDialog(
         title: e.title,
         limits: limits,
         current: e.resumeOn,

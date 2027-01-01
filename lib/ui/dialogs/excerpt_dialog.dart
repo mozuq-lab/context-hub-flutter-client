@@ -4,6 +4,7 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../ask_before.dart';
 import '../parts.dart';
 import '../send_written.dart';
 import '../undo.dart';
@@ -144,7 +145,6 @@ class _ExcerptDialogState extends State<ExcerptDialog> {
                       '${quoteValue.runes.length}/${widget.quoteMaxChars}',
                   labelText: '抜き書き',
                   errorText: quoteProblem,
-                  errorMaxLines: 3,
                 ),
                 onChanged: (_) => setState(() {}),
               ),
@@ -156,7 +156,7 @@ class _ExcerptDialogState extends State<ExcerptDialog> {
                   counterText:
                       '${note.text.trim().length}/${widget.noteMaxChars}',
                   labelText: 'なぜ残すか（任意）',
-                  hintText: '例: 見積もりの前提。次の打ち合わせで確かめる',
+                  hintText: '例: 次の打ち合わせで確かめる',
                   errorText: noteProblem,
                 ),
                 onChanged: (_) => setState(() {}),
@@ -173,7 +173,7 @@ class _ExcerptDialogState extends State<ExcerptDialog> {
                     child: Text(
                       widget.ownerTitle == null
                           ? '選ばない（どのプロジェクトにも載せない）'
-                          : '元の記録のプロジェクト（${widget.ownerTitle}）',
+                          : 'もとと同じ（${widget.ownerTitle}）',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -187,7 +187,7 @@ class _ExcerptDialogState extends State<ExcerptDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                '抜き書きは、元の記録の場所と一緒に、プロジェクトの画面に並びます。元の記録は変わりません。AIの読み取りには使いません。',
+                '抜き書きは、もとの記録の場所と一緒に、プロジェクトの画面に並びます。もとの記録は変わりません。AIの読み取りには使いません。',
                 style: noteStyle(context),
               ),
             ],
@@ -272,34 +272,14 @@ Future<void> removeExcerpt(
   HubController c,
   RecordExcerpt excerpt,
 ) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => HubAlertDialog(
-      key: const Key('excerpt-remove-dialog'),
-      title: const Text('抜き書きを外す'),
-      onClose: () => Navigator.pop(context, false),
-      content: SizedBox(
-        width: 520,
-        child: DialogScroll(
-          child: Text(
-            '「${excerptLine(excerpt.quote ?? '', 80)}」を抜き書きから外します。元の記録は変わりません。',
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('excerpt-remove-confirm'),
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('外す'),
-        ),
-      ],
-    ),
+  final ok = await askBefore(
+    context,
+    '抜き書きを外す',
+    '「${excerptLine(excerpt.quote ?? '', 80)}」を抜き書きから外します。もとの記録は変わりません。',
+    '外す',
+    name: 'excerpt-remove-confirm',
   );
-  if (ok != true || !context.mounted) return;
+  if (!ok || !context.mounted) return;
   await sendRequest(
     context,
     c,

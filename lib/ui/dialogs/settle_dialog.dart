@@ -168,7 +168,7 @@ class _SettleDialogState extends State<SettleDialog> {
                       ? 'この問いを「${chosen.label}」に決めて、経緯に残します。${others.isEmpty ? '' : '見送った案（$others）も一緒に残ります。'}'
                       : decidedMax != null
                       ? '決めたことを書くと、${others.isEmpty ? '問いと一緒に' : '並べた選択肢（$others）も見送った案として、一緒に'}経緯に残ります。書かなくてもかまいません。'
-                      : 'この問いを、片付けたことへ移すよう依頼します。元のメモは変わりません。',
+                      : 'この問いを、片付けたことへ移すよう依頼します。もとのメモは変わりません。',
                 ),
               ],
               if (decidedMax != null &&
@@ -186,7 +186,6 @@ class _SettleDialogState extends State<SettleDialog> {
                     counterText:
                         '${_value(draft.decided)?.runes.length ?? 0}/$decidedMax',
                     errorText: _decidedError,
-                    errorMaxLines: 2,
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -208,7 +207,6 @@ class _SettleDialogState extends State<SettleDialog> {
                     counterText:
                         '${_value(draft.reason)?.length ?? 0}/$reasonMax',
                     errorText: _reasonError,
-                    errorMaxLines: 2,
                   ),
                   onChanged: (_) => setState(() {}),
                 ),

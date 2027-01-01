@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 
 import 'look/focus_block.dart';
+import 'look/icons.dart';
 import 'look/look.dart';
 import 'notice_box.dart';
 
@@ -256,7 +257,7 @@ class DialogCloseButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     key: const Key('dialog-close'),
     tooltip: '閉じる',
-    icon: const Icon(Icons.close),
+    icon: const HubIcon(HubIcons.close),
     color: Theme.of(context).colorScheme.onSurfaceVariant,
     onPressed: onPressed,
   );
@@ -291,8 +292,8 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
   ),
 );
 
-/// 右上に閉じる（×）ボタンのある AlertDialog。アプリのダイアログはすべてこれで開く
-/// （SimpleDialog は題名に[closableTitle]を使う。全画面のダイアログは AppBar の右端に CloseButton を置く）。
+/// 右上に閉じる（×）ボタンのある AlertDialog。アプリのダイアログはすべてこれで開く（1つを選ぶだけなら`chooseOne`、確かめるだけなら
+/// `askBefore`が、これで開く。全画面のダイアログは AppBar の右端に CloseButton を置く）。
 /// [onClose]には、[actions]の中の「やめる」「閉じる」などと同じ処理を渡す（[DialogCloseButton]を参照）。nullの間（保存の途中など）は、
 /// 枠の外を押しても、端末の「戻る」でも閉じない（閉じると、失敗を伝えるところがなくなる）。
 /// Flutter 標準の日付選択（showDatePicker）とライセンスの画面（showLicensePage）は作りを変えられないので、
@@ -750,6 +751,26 @@ class _RenderUnmeasuredHeight extends RenderProxyBox {
 
   @override
   double computeMaxIntrinsicHeight(double width) => 0;
+}
+
+/// 必ず書く欄の文。一度でも書いたかを覚えておき、書く前から「入れてください」と朱で出さないようにする。
+class RequiredText extends TextEditingController {
+  RequiredText({super.text}) {
+    _see();
+    addListener(_see);
+  }
+  bool _written = false;
+
+  void _see() {
+    if (text.trim().isNotEmpty) _written = true;
+  }
+
+  /// 欄の下に出す[problem]。書いて消したときか、同じ行のほかの欄（[beside]）に書いてあるときは、空のままでも出す。
+  String? shown(
+    String? problem, [
+    Iterable<TextEditingController> beside = const [],
+  ]) =>
+      _written || beside.any((c) => c.text.trim().isNotEmpty) ? problem : null;
 }
 
 /// 入力欄の長さを本体と同じ数え方（UTF-16の単位、絵文字は2）で[max]までに抑える。

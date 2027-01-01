@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:context_hub_client/ui/dialogs/choose_dialog.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/parts.dart';
 import 'nav_helpers.dart';
 import 'shell_navigation_test.dart' show openRecord, openSample;
@@ -63,7 +65,7 @@ void main() {
     // 閉じるボタンの付かない作りを直接使わず、parts.dart の部品を通す。
     // 全画面のダイアログ（Dialog.fullscreen・fullscreenDialog）は AppBar の右端に閉じるボタンを置く。
     final banned = RegExp(
-      r'(?<![\w.])(AlertDialog|AboutDialog|CupertinoAlertDialog|Dialog)(\.adaptive)?\(|'
+      r'(?<![\w.])(Alert|Simple|About|CupertinoAlert)?Dialog(\.adaptive)?\(|'
       r'show(About|General|Cupertino)Dialog\(|show(Modal)?BottomSheet\(',
     );
     final offenders = <String>[];
@@ -72,11 +74,6 @@ void main() {
       for (var i = 0; i < lines.length; i++) {
         final line = lines[i];
         if (banned.hasMatch(line)) offenders.add('${file.path}:${i + 1}');
-        // SimpleDialog は題名に closableTitle を使う。
-        if (RegExp(r'(?<![\w.])SimpleDialog\(').hasMatch(line) &&
-            !lines.skip(i).take(6).any((l) => l.contains('closableTitle('))) {
-          offenders.add('${file.path}:${i + 1}');
-        }
       }
     }
     expect(offenders, isEmpty);
@@ -119,6 +116,55 @@ void main() {
     }
     expect(mismatched, isEmpty);
     expect(checked, greaterThan(30));
+  });
+
+  test('書く・選ぶ画面は、枠の外を押しても閉じない開き方で開く', () {
+    // 素の`showDialog`は、枠の外を押すと閉じ、選びかけた日付や札も消える。書く欄や、選んでから送る所のある画面は`showForm`で、
+    // 確かめるだけなら`askBefore`、1つを選ぶだけなら`chooseOne`で開く。ここに並べたのは、閉じても何も失わないもの。
+    const safe = {
+      // 開き方そのもの。
+      'lib/ui/parts.dart': 2,
+      'lib/ui/ask_before.dart': 1,
+      'lib/ui/dialogs/choose_dialog.dart': 1,
+      // 閉じる前に、書いたことを自分で残す。
+      'lib/ui/write_end.dart': 1,
+      'lib/ui/hub/project_actions.dart': 1,
+      'lib/ui/hub/today_page.dart': 1,
+      'lib/ui/dialogs/settle_dialog.dart': 1,
+      // 押した所から、すぐに保存する。
+      'lib/ui/hub/projects_page.dart': 1,
+      'lib/ui/dialogs/capture/templates.dart': 1,
+      'lib/ui/dialogs/settings_dialogs.dart': 2,
+      // 読む・行を1つ押す・確かめるだけ。
+      'lib/ui/dialogs/decision_check_dialog.dart': 1,
+      'lib/ui/dialogs/guide_dialog.dart': 1,
+      'lib/ui/dialogs/tag_chooser.dart': 1,
+      'lib/ui/error_log_view.dart': 1,
+      'lib/ui/hub/fold_section.dart': 1,
+      'lib/ui/hub_image.dart': 1,
+      'lib/ui/mermaid_block.dart': 1,
+      'lib/ui/preference_sync_view.dart': 1,
+      'lib/ui/save_checks.dart': 1,
+      'lib/ui/shell/menus.dart': 1,
+      'lib/ui/shortcuts.dart': 1,
+    };
+    final raw = <String, int>{}, asks = <String>{};
+    for (final file in [...sources(), File('lib/ui/parts.dart')]) {
+      for (final line in file.readAsLinesSync()) {
+        if (line.trimLeft().startsWith('//')) continue;
+        final path = file.uri.path,
+            opens = RegExp(r'\bshowDialog(<\w+>)?\(').allMatches(line).length;
+        if (opens > 0) raw[path] = (raw[path] ?? 0) + opens;
+        if (line.contains('showDialog<bool>(')) asks.add(path);
+      }
+    }
+    expect(raw, safe);
+    // 「する／やめる」を聞くだけの画面を、別に作らない（題・ボタンの言い方と、止まる所がそろうように）。
+    expect(asks, {
+      'lib/ui/parts.dart',
+      'lib/ui/ask_before.dart',
+      'lib/ui/hub/today_page.dart',
+    });
   });
 
   test('Escでも閉じないダイアログを作らない', () {
@@ -180,6 +226,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('書く画面'), findsNothing);
     expect(opener.result, 'やめた');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('1つを選ぶ画面は、押した行を返して閉じる。選べない行は押せず、広い窓でも横に広がらない', (tester) async {
+    tester.view.physicalSize = const Size(1600, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final chosen = <String?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => chosen.add(
+              await chooseOne(
+                context,
+                name: 'move',
+                title: '移す先を選ぶ',
+                about: '会場に電話する',
+                note: '押すと、そのプロジェクトへ移します。',
+                choices: const [
+                  (key: 'to-a', id: 'a', label: '町内会', note: null, able: true),
+                  (
+                    key: 'to-b',
+                    id: 'b',
+                    label: '春の家族旅行',
+                    note: 'いまここにあります',
+                    able: false,
+                  ),
+                ],
+              ),
+            ),
+            child: const Text('開く'),
+          ),
+        ),
+      ),
+    );
+    Future<void> press(Finder at) async {
+      await tester.tap(at, warnIfMissed: false);
+      await tester.pumpAndSettle();
+    }
+
+    await press(find.text('開く'));
+    final dialog = find.descendant(
+      of: find.byKey(const Key('move')),
+      matching: find.byType(Material),
+    );
+    expect(tester.getSize(dialog.first).width, lessThan(560));
+    expect(
+      tester.widget<HubLine>(find.byKey(const Key('to-b'))).onPressed,
+      null,
+    );
+    await press(find.byKey(const Key('to-b')));
+    expect(chosen, isEmpty);
+    await press(find.byKey(const Key('to-a')));
+    expect(chosen, ['a']);
+    await press(find.text('開く'));
+    await press(find.text('やめる'));
+    expect(chosen, ['a', null]);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   test('どのダイアログの本文も、入りきらない画面では送れる', () {

@@ -113,18 +113,22 @@ extension _GuidedQuestion on GuidedForm {
       ),
     const SizedBox(height: 12),
     if (_otherOpen) ...[
-      TextField(
-        key: const Key('guided-other-text'),
+      FieldName(
+        '自分の言葉の答え',
         controller: other,
-        focusNode: _otherFocus,
-        style: look.ownStyle(look.row),
-        minLines: 1,
-        maxLines: 4,
-        keyboardType: TextInputType.text,
-        textInputAction: TextInputAction.done,
-        inputFormatters: [Utf16LengthLimit(guidedFreeTextChars)],
-        decoration: const InputDecoration(hintText: '自分の言葉で、一言'),
-        onSubmitted: (_) => _sendOther(),
+        child: TextField(
+          key: const Key('guided-other-text'),
+          controller: other,
+          focusNode: _otherFocus,
+          style: look.ownStyle(look.row),
+          minLines: 1,
+          maxLines: 4,
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.done,
+          inputFormatters: [Utf16LengthLimit(guidedFreeTextChars)],
+          decoration: const InputDecoration(hintText: '自分の言葉で、一言'),
+          onSubmitted: (_) => _sendOther(),
+        ),
       ),
       WriteCount(other, max: guidedFreeTextChars),
     ] else

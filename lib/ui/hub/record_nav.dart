@@ -16,6 +16,7 @@ import '../look/keep_in_view.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
 import '../look/tap.dart';
+import '../look/text_width.dart';
 import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -201,32 +202,38 @@ extension HubRecordNav on HubViewState {
           ),
           const SizedBox(height: 4),
           nextInset(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var week = 0; week < weeks; week++)
-                  Padding(
-                    padding: EdgeInsets.only(top: week == 0 ? 0 : gap),
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < 7; i++) ...[
-                          if (i > 0) const SizedBox(width: gap),
-                          Expanded(
-                            child: switch (week * 7 + i - blank + 1) {
-                              final d when d >= 1 && d <= days => _cell(
-                                '$month-${'$d'.padLeft(2, '0')}',
-                                counts,
-                                most,
-                                today,
+            LayoutBuilder(
+              builder: (context, box) {
+                final style = _dayStyle(context, (box.maxWidth - gap * 6) / 7);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var week = 0; week < weeks; week++)
+                      Padding(
+                        padding: EdgeInsets.only(top: week == 0 ? 0 : gap),
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < 7; i++) ...[
+                              if (i > 0) const SizedBox(width: gap),
+                              Expanded(
+                                child: switch (week * 7 + i - blank + 1) {
+                                  final d when d >= 1 && d <= days => _cell(
+                                    '$month-${'$d'.padLeft(2, '0')}',
+                                    counts,
+                                    most,
+                                    today,
+                                    style,
+                                  ),
+                                  _ => const SizedBox.shrink(),
+                                },
                               ),
-                              _ => const SizedBox.shrink(),
-                            },
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-              ],
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -234,7 +241,30 @@ extension HubRecordNav on HubViewState {
     );
   }
 
-  Widget _cell(String date, Map<String, int> counts, int most, String today) {
+  /// 日の数字の形。幅[cell]のますに2桁が収まらなければ、どの日も同じだけ小さくする（隣の日とつながって見えないように）。
+  TextStyle _dayStyle(BuildContext context, double cell) {
+    final look = HubLook.of(context),
+        style = look.numberStyle.copyWith(
+          fontSize: look.touch ? look.row : look.body,
+          height: 1.2,
+        ),
+        widest = textWidth(
+          context,
+          '30',
+          style.copyWith(fontWeight: FontWeight.w600),
+        );
+    return style.copyWith(
+      fontSize: style.fontSize! * ((cell - 6) / widest).clamp(.1, 1),
+    );
+  }
+
+  Widget _cell(
+    String date,
+    Map<String, int> counts,
+    int most,
+    String today,
+    TextStyle style,
+  ) {
     final look = HubLook.of(context),
         count = counts[date] ?? 0,
         now = date == today,
@@ -285,9 +315,7 @@ extension HubRecordNav on HubViewState {
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.visible,
-                  style: look.numberStyle.copyWith(
-                    fontSize: look.touch ? look.row : look.body,
-                    height: 1.2,
+                  style: style.copyWith(
                     fontWeight: now ? FontWeight.w600 : null,
                     color: now
                         ? look.onBtn

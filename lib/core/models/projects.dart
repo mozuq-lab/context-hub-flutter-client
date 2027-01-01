@@ -68,7 +68,7 @@ const projectMergeActions = ['merge', 'unmerge'];
 
 /// 本体のproject-statusと同じ状態。旧版の自由記述は進行中として扱う。
 const projectLifecycles = ['active', 'paused', 'done'];
-const projectLifecycleLabels = {'active': '進行中', 'paused': '休み', 'done': '完了'};
+const projectLifecycleLabels = {'active': '進行中', 'paused': '休み', 'done': '終わり'};
 
 /// 本体と同じ、休止・完了にするときに添える締めのひとことの上限（STATUS_NOTE_CHARS・STATUS_NOTE_LINES）。
 /// 本体が対応しているか・上限は`intake-features.json`の`project_status_note`で確かめる（[IntakeFeatures.statusNoteLimits]）。
@@ -138,6 +138,9 @@ class HubProject {
 
   /// 自動で作られる部分が、書かれたときのままでないときの注意。止まった理由（[nowConflict]）が分かっていれば、そちらで伝える。
   static const changedWarning = '現状の整合性を確認できません。手動変更や同期競合の可能性があります。';
+
+  /// まとめ（NOW）がまだないときの知らせ。作ったばかりのプロジェクトなど、うまくいっていないわけではない。
+  static const notMade = 'まとめは、まだ届いていません。次の反映で、Mac miniがメモから作ります。';
   final List<String> warnings = [summaryWarning], references = [];
 
   /// このプロジェクトに関わるメモ（とやること）を編集しているときの様子。編集していなければ空。
@@ -363,7 +366,7 @@ class NewProjectRequest {
     if (!newProjectIdPattern.hasMatch(projectId)) return 'プロジェクトIDが不正です。';
     if (bad(title, 200)) return '名前は1〜200文字で入力してください。';
     if (aliases.length > 50 || aliases.any((a) => bad(a, 100))) {
-      return '別名は50件まで、それぞれ100文字までで入力してください。';
+      return '呼び名は50件まで、それぞれ100文字までで入力してください。';
     }
     if (keywords.length > 50 || keywords.any((k) => bad(k, 100))) {
       return 'キーワードは50件まで、それぞれ100文字までで入力してください。';
@@ -410,7 +413,7 @@ class NewProjectRequest {
     };
     if (utf8.encode('---\n${jsonEncode(header)}\n---\n$firstMemo').length >
         40192) {
-      return '名前・別名・キーワードと最初のメモを合わせた量が多すぎます。減らしてください。';
+      return '名前・呼び名・キーワードと最初のメモを合わせた量が多すぎます。減らしてください。';
     }
     return null;
   }
@@ -447,7 +450,7 @@ class NewProjectRequest {
         orElse: () => '',
       );
       if (hit.isNotEmpty) {
-        return '「$hit」は既存のプロジェクト「${p.title}」の名前・別名と重なります。既存のプロジェクトを使うか、名前を変えてください。';
+        return '「$hit」は既存のプロジェクト「${p.title}」の名前・呼び名と重なります。既存のプロジェクトを使うか、名前を変えてください。';
       }
     }
     for (final p in pending) {

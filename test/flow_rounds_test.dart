@@ -328,7 +328,8 @@ void main() {
     expect(
       tester.widget<Text>(find.byKey(const Key('flow-all-summary'))).data,
       // サンプルの最後の週は今週ではないので、週の日付で示す。
-      '11/2の週（最後の集計）: 増えた3件・片付けた2件・残り8件',
+      // 「片付けた」には外したものなども入るので、内訳を添える。
+      '11/2の週（最後の集計）: 増えた3件・片付けた2件（繰り返しの回1・いつかやる1）・残り8件',
     );
     expect(
       tester.widget<Text>(find.byKey(const Key('flow-all-growing'))).data,
@@ -339,7 +340,11 @@ void main() {
       find.bySemanticsLabel('11/2の週: 増えた3件・片付けた2件（繰り返しの回1・いつかやる1）・残り8件'),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel(RegExp('^10/5の週: 増えた—')), findsOneWidget);
+    // 分からない数は、記号でなく言葉で伝える。
+    expect(
+      find.bySemanticsLabel('10/5の週: 片付けた0件・残り3件。増えた数は、数えられていません'),
+      findsOneWidget,
+    );
     const line = '11/2の週: 増えた3件・片付けた2件（繰り返しの回1・いつかやる1）・残り8件';
     expect(find.text(line), findsNothing);
     await tapShown(tester, find.byKey(const Key('flow-all-table')));

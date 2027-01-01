@@ -562,7 +562,7 @@ void main() {
     expect(foundCount(tester), 1);
     await openRecordRow(tester, title);
     await pressRecordMore(tester, 'idea-close');
-    expect(find.textContaining('検索では見つかります'), findsOneWidget);
+    expect(find.textContaining('では見つかります'), findsOneWidget);
     await tester.tap(find.byKey(const Key('idea-close-confirm')));
     await tester.pumpAndSettle();
     final request = parseMarkdown(access.requests.values.single).meta;

@@ -108,27 +108,33 @@ extension _CaptureAttachments on _CaptureDialogState {
       if (reference)
         Padding(
           padding: const EdgeInsets.only(top: 6, bottom: 4),
-          child: TextField(
-            key: const Key('capture-reference-title'),
+          child: FieldName(
+            '資料の名前',
             controller: referenceTitle,
-            style: HubLook.of(context).bodyStyle,
-            // 上限は本体と同じくUTF-16の長さで数える（絵文字は2と数える）。超えた分は保存の前に知らせる。
-            buildCounter:
-                (
-                  context, {
-                  required currentLength,
-                  required isFocused,
-                  maxLength,
-                }) {
-                  final length = referenceTitle.text.trim().length;
-                  return length <= _referenceTitleMax * 3 ~/ 4
-                      ? null
-                      : Text(
-                          '$length / $_referenceTitleMax',
-                          style: HubLook.of(context).noteStyle,
-                        );
-                },
-            decoration: const InputDecoration(hintText: '資料の名前（書かなくてもかまいません）'),
+            child: TextField(
+              key: const Key('capture-reference-title'),
+              controller: referenceTitle,
+              style: HubLook.of(context).bodyStyle,
+              // 上限は本体と同じくUTF-16の長さで数える（絵文字は2と数える）。超えた分は保存の前に知らせる。
+              buildCounter:
+                  (
+                    context, {
+                    required currentLength,
+                    required isFocused,
+                    maxLength,
+                  }) {
+                    final length = referenceTitle.text.trim().length;
+                    return length <= _referenceTitleMax * 3 ~/ 4
+                        ? null
+                        : Text(
+                            '$length / $_referenceTitleMax',
+                            style: HubLook.of(context).noteStyle,
+                          );
+                  },
+              decoration: const InputDecoration(
+                hintText: '資料の名前（書かなくてもかまいません）',
+              ),
+            ),
           ),
         ),
     ],

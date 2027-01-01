@@ -301,11 +301,10 @@ void main() {
       expect(number.below, 'AI Context Hub・2020/8/30 〜 ${_day('$_last-20')}');
       final project = t.widget<HubLine>(at('period-project-$projectId'));
       expect(project.note, '書いたもの4件・片付けたこと3件・繰り返しの回2件');
-      // 決めたことは、片付けたことでくり返さないので、件数にも入れない。
-      expect(
-        find.descendant(of: at('period-done'), matching: find.text('2')),
-        findsOneWidget,
-      );
+      // 決めたことは、片付けたことでくり返さないので、件数にも入れない。上の「3件片付けました」と数が違う訳が分かる見出しにする。
+      final done = t.widget<HubSection>(at('period-done'));
+      expect((done.title, done.count), ('ほかに片付けたこと', 2));
+      expect(_said(t, 'period-counts-note'), contains('AIの作業の記録'));
       await press(t, at('period-project-$projectId'));
       expect(at('project-title'), findsOneWidget);
       await press(t, at('page-back'));

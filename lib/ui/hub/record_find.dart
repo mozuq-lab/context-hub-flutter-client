@@ -13,6 +13,7 @@ import '../../storage/recent_store.dart';
 import '../dialogs/tag_chooser.dart';
 import '../look/buttons.dart';
 import '../look/ends_row.dart';
+import '../look/field_name.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
@@ -133,43 +134,47 @@ extension HubRecordFind on HubViewState {
         controller: queryController,
         // 手がかりは札の下にあるが、札へ移ると消えるので、先に手がかりへ移る。
         onDown: () => stopInside(nextLine(_hintsPart)),
-        child: TextField(
-          key: const Key('search-query'),
+        child: FieldName(
+          '記録を探す',
           controller: queryController,
-          focusNode: widget.searchFocus,
-          textInputAction: TextInputAction.search,
-          style: look.rowStyle.copyWith(fontSize: look.large, height: 1.4),
-          decoration: InputDecoration(
-            hintText: '記録を探す',
-            hintStyle: look.rowStyle.copyWith(
-              fontSize: look.large,
-              height: 1.4,
-              color: look.sub,
+          child: TextField(
+            key: const Key('search-query'),
+            controller: queryController,
+            focusNode: widget.searchFocus,
+            textInputAction: TextInputAction.search,
+            style: look.rowStyle.copyWith(fontSize: look.large, height: 1.4),
+            decoration: InputDecoration(
+              hintText: '記録を探す',
+              hintStyle: look.rowStyle.copyWith(
+                fontSize: look.large,
+                height: 1.4,
+                color: look.sub,
+              ),
+              contentPadding: EdgeInsets.symmetric(
+                vertical: look.touch ? 12 : 11,
+              ),
+              prefixIcon: Padding(
+                padding: const EdgeInsets.only(left: 14, right: 12),
+                child: HubIcon(HubIcons.find, size: 18, color: look.sub),
+              ),
+              prefixIconConstraints: const BoxConstraints(),
+              suffixIcon: !filled
+                  ? null
+                  : IconButton(
+                      key: const Key('search-erase'),
+                      tooltip: '書いた語を消す',
+                      onPressed: () {
+                        queryController.clear();
+                        findBy(find.put(words: ''));
+                        widget.searchFocus?.requestFocus();
+                      },
+                      icon: const HubIcon(HubIcons.close, size: 17),
+                    ),
             ),
-            contentPadding: EdgeInsets.symmetric(
-              vertical: look.touch ? 12 : 11,
-            ),
-            prefixIcon: Padding(
-              padding: const EdgeInsets.only(left: 14, right: 12),
-              child: HubIcon(HubIcons.find, size: 18, color: look.sub),
-            ),
-            prefixIconConstraints: const BoxConstraints(),
-            suffixIcon: !filled
-                ? null
-                : IconButton(
-                    key: const Key('search-erase'),
-                    tooltip: '書いた語を消す',
-                    onPressed: () {
-                      queryController.clear();
-                      findBy(find.put(words: ''));
-                      widget.searchFocus?.requestFocus();
-                    },
-                    icon: const HubIcon(HubIcons.close, size: 17),
-                  ),
+            // 確定しても欄から外れない（続けて直せるように）。
+            onEditingComplete: () {},
+            onChanged: (text) => findBy(find.put(words: text, day: null)),
           ),
-          // 確定しても欄から外れない（続けて直せるように）。
-          onEditingComplete: () {},
-          onChanged: (text) => findBy(find.put(words: text, day: null)),
         ),
       ),
     );

@@ -22,6 +22,7 @@ import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../look/tap.dart';
+import '../look/text_width.dart';
 import '../notice.dart';
 import '../preference_sync_view.dart';
 import '../undo.dart';
@@ -1133,26 +1134,52 @@ extension HubToday on HubViewState {
           constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  if (!own)
-                    TextSpan(text: 'AIの作業の記録\u3000', style: look.noteStyle),
-                  TextSpan(
-                    text: text,
-                    style: own
-                        ? look.ownStyle(look.row)
-                        : look.bodyStyle.copyWith(color: look.sub),
-                  ),
-                  // 「昨日」が2行に割れないように、文字の間をつないでおく。
-                  TextSpan(
-                    text: '\u3000${when.split('').join('\u2060')}',
-                    style: look.numberStyle,
-                  ),
-                ],
-              ),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final words = TextSpan(
+                      children: [
+                        if (!own)
+                          TextSpan(
+                            text: 'AIの作業の記録\u3000',
+                            style: look.noteStyle,
+                          ),
+                        TextSpan(
+                          text: text,
+                          style: own
+                              ? look.ownStyle(look.row)
+                              : look.bodyStyle.copyWith(color: look.sub),
+                        ),
+                      ],
+                    ),
+                    // 「昨日」が2行に割れないように、文字の間をつないでおく。
+                    date = TextSpan(
+                      text: when.split('').join('\u2060'),
+                      style: look.numberStyle,
+                    ),
+                    line = TextSpan(
+                      children: [
+                        words,
+                        const TextSpan(text: '\u3000'),
+                        date,
+                      ],
+                    );
+                if (textFits(context, line, box.maxWidth, lines: 3)) {
+                  return Text.rich(line);
+                }
+                // 長い文は途中で切り、日付と「反映待ち」は、下の行に必ず出す。
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text.rich(
+                      words,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text.rich(date),
+                  ],
+                );
+              },
             ),
           ),
         ),

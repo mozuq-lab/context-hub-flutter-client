@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'look/buttons.dart';
+import 'look/field_name.dart';
 import 'look/icons.dart';
 import 'look/look.dart';
 import 'look/tap.dart';
@@ -17,6 +18,7 @@ class WriteField extends StatelessWidget {
   const WriteField({
     super.key,
     required this.name,
+    required this.label,
     required this.controller,
     required this.focusNode,
     required this.hint,
@@ -29,6 +31,9 @@ class WriteField extends StatelessWidget {
 
   /// 書き込むところの鍵。
   final Key name;
+
+  /// 書いた後に、読み上げで何の欄かを伝える名前。
+  final String label;
   final TextEditingController controller;
   final FocusNode focusNode;
 
@@ -56,34 +61,38 @@ class WriteField extends StatelessWidget {
             ? look.ownStyle(size).copyWith(height: 1.9)
             : look.rowStyle.copyWith(fontSize: size, height: 1.8),
         one = onDone != null;
-    return TextField(
-      key: name,
+    return FieldName(
+      label,
       controller: controller,
-      focusNode: focusNode,
-      readOnly: readOnly,
-      minLines: one
-          ? 2
-          : WriteFrame.isWhole(context)
-          ? 3
-          : 5,
-      maxLines: null,
-      keyboardType: one ? TextInputType.text : TextInputType.multiline,
-      textInputAction: one ? TextInputAction.done : null,
-      onSubmitted: one ? (_) => onDone!() : null,
-      style: style,
-      inputFormatters: [
-        if (one) FilteringTextInputFormatter.singleLineFormatter,
-        if (limit case final max?) Utf16LengthLimit(max),
-      ],
-      decoration: InputDecoration(
-        isCollapsed: true,
-        filled: false,
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        hintText: hint,
-        hintMaxLines: 3,
-        hintStyle: style.copyWith(color: look.mute),
+      child: TextField(
+        key: name,
+        controller: controller,
+        focusNode: focusNode,
+        readOnly: readOnly,
+        minLines: one
+            ? 2
+            : WriteFrame.isWhole(context)
+            ? 3
+            : 5,
+        maxLines: null,
+        keyboardType: one ? TextInputType.text : TextInputType.multiline,
+        textInputAction: one ? TextInputAction.done : null,
+        onSubmitted: one ? (_) => onDone!() : null,
+        style: style,
+        inputFormatters: [
+          if (one) FilteringTextInputFormatter.singleLineFormatter,
+          if (limit case final max?) Utf16LengthLimit(max),
+        ],
+        decoration: InputDecoration(
+          isCollapsed: true,
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          hintText: hint,
+          hintMaxLines: 3,
+          hintStyle: style.copyWith(color: look.mute),
+        ),
       ),
     );
   }

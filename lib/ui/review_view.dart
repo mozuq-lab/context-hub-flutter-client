@@ -264,7 +264,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
           key: Key('review-failed'),
           error: true,
         ),
-      for (final warning in item.warnings) NoticeBox(warning),
+      for (final notice in reviewNotices(item.warnings)) NoticeBox(notice),
       if (similar.isNotEmpty)
         NoticeBox(
           '似たプロジェクトが既にあります: ${similar.map((t) => '「$t」').join()}。プロジェクトにすると、別のものとして作ります。同じものなら作らず、別の取り組みならプロジェクトにしてください。',

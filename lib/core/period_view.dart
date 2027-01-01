@@ -41,6 +41,9 @@ class PeriodView {
   /// 上限を超えて、一覧に入っていない件数。
   int get beyond => doneCount - done.length;
 
+  /// 片付けた数の中に、[decisions]に並べた分があるか（[done]の見出しを「ほかに片付けたこと」にする）。
+  bool get alsoDecided => doneCount < summary.counts.resolved;
+
   factory PeriodView.of(RecordBook book, PeriodSummary s) {
     final byText = <(String?, String), List<RecordEntry>>{};
     for (final e in book.entries) {

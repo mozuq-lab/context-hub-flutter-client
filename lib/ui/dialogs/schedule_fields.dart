@@ -55,7 +55,6 @@ class ScheduleDateField extends StatelessWidget {
             labelText: label,
             hintText: 'YYYY-MM-DD',
             helperText: help,
-            helperMaxLines: 2,
             errorText: scheduleDateProblem(controller.text),
             suffixIcon: controller.text.isEmpty
                 ? null

@@ -261,7 +261,7 @@ void main() {
           matching: find.text('取り消す'),
         );
     for (final (second, project, told) in [
-      ('プロジェクト未定（AIが関連を推定）', '', '$wordsKeptプロジェクトは、選び直してください。'),
+      ('AIが選ぶ', '', '$wordsKeptプロジェクトは、選び直してください。'),
       (title, _project, wordsKept),
     ]) {
       await openWrite(t);

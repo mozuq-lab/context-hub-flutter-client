@@ -48,7 +48,7 @@ const guidePages = <String, ({String label, String target})>{
   'weekly': (label: '週次レビュー', target: 'weekly'),
   'days': (label: '月と年のふりかえり', target: 'days'),
   'ideas': (label: 'アイデア', target: 'ideas'),
-  'search': (label: '検索', target: 'search'),
+  'search': (label: '記録を探す', target: 'search'),
   'intake': (label: '送ったものの一覧', target: 'intake'),
   'someday': (label: 'いつかやる', target: 'someday'),
   'people': (label: '人', target: 'people'),

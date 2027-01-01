@@ -78,6 +78,7 @@ extension HubScreenHead on HubViewState {
                           : 14 + textWidth(context, count, look.numberStyle)) +
                       2 +
                       GuideButton.widthOf(context) +
+                      trailing.length * _backSize +
                       SyncButton.widthOf(context, now) <=
                   box.maxWidth;
           return Row(
@@ -124,6 +125,7 @@ extension HubScreenHead on HubViewState {
     );
   }
 
+  /// 見出しの横に並べる印（戻る・カレンダーなど）の、押せる範囲。
   double get _backSize {
     final look = HubLook.of(context);
     return look.touch ? 48 : look.iconBox;

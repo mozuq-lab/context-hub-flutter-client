@@ -1344,7 +1344,7 @@ void main() {
       expect(find.byKey(const Key('review-group-blocked')), findsOneWidget);
       // 代表の案の名前が、採用を依頼済みの案の別名と同じ。外せる案がないので、同期を待つよう示す。
       expect(
-        find.textContaining('名前か別名が同じ「${lead.title}」は古い案になり'),
+        find.textContaining('名前か呼び名が同じ「${lead.title}」は古い案になり'),
         findsOneWidget,
       );
       expect(find.textContaining('同期して、反映を確かめてから決めてください'), findsOneWidget);

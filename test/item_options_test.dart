@@ -435,8 +435,19 @@ void main() {
     await settleRows(tester);
     await tapShown(tester, find.byKey(Key('options-$short')));
     expect(find.byKey(const Key('options-dialog')), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('option-label-0')), '直接渡す');
+    // 名前が要ることは、書く前からは言わず、良い点だけを書いた行で伝える。
+    List<String?> problems() => [
+      for (final i in [0, 1])
+        tester
+            .widget<TextField>(find.byKey(Key('option-label-$i')))
+            .decoration!
+            .errorText,
+    ];
+    expect(problems(), [null, null]);
     await tester.enterText(find.byKey(const Key('option-pros-0')), '確実に届く');
+    await tester.pumpAndSettle();
+    expect(problems(), [isNotNull, null]);
+    await tester.enterText(find.byKey(const Key('option-label-0')), '直接渡す');
     await tester.enterText(find.byKey(const Key('option-cons-0')), '往復で半日かかる');
     await tester.enterText(find.byKey(const Key('option-label-1')), '直接渡す');
     await tester.pumpAndSettle();

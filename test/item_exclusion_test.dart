@@ -643,14 +643,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(submit().onPressed, isNotNull);
     // 文字数は本体の検査と同じ数え方で示す。絵文字は2文字と数え、200文字を超えると依頼できない。
-    expect(find.text('0 / 200'), findsOneWidget);
+    expect(find.text('0/200'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('exclude-note')), '😀' * 100);
     await tester.pumpAndSettle();
-    expect(find.text('200 / 200'), findsOneWidget);
+    expect(find.text('200/200'), findsOneWidget);
     expect(submit().onPressed, isNotNull);
     await tester.enterText(find.byKey(const Key('exclude-note')), '😀' * 101);
     await tester.pumpAndSettle();
-    expect(find.text('202 / 200'), findsOneWidget);
+    expect(find.text('202/200'), findsOneWidget);
     expect(submit().onPressed, isNull);
     await tester.enterText(
       find.byKey(const Key('exclude-note')),

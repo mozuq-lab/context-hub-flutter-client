@@ -23,14 +23,10 @@ extension _RecordIdeas on _RecordDetailState {
             : null,
         group = repo.ideaGroupOf(id),
         similar = repo.similarIdeas(id),
-            // 開いた記録がアイデアなら、要約は本文にある。メモと同じ文なら、繰り返さない。
-            summary =
-            idea.id == root.id ||
-                shown.body
-                    .replaceAll(RegExp(r'\s+'), ' ')
-                    .contains(idea.title.replaceAll(RegExp(r'\s+'), ' '))
+        // 開いた記録がアイデアなら、要約は本文にある。
+        summary = idea.id == root.id
             ? null
-            : idea.title;
+            : ideaSummary(idea, shown.body);
     if (state == null && summary == null && group == null && similar.isEmpty) {
       return null;
     }
@@ -47,6 +43,8 @@ extension _RecordIdeas on _RecordDetailState {
             ],
           ),
         ),
+      if (summary != null && idea.beforeEdit)
+        inset(say('編集する前のメモから作ったものです。', key: const Key('idea-before-edit'))),
       if (state != null)
         inset(
           say(
@@ -191,30 +189,14 @@ Future<void> sendIdeaSomeday(
   String ideaId,
   String title,
 ) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => HubAlertDialog(
-      title: const Text('「いつかやる」に置く'),
-      onClose: () => Navigator.pop(dialog, false),
-      content: DialogScroll(
-        child: Text(
-          '「$title」を、今は取り組まないアイデアとして「いつかやる」に置くよう依頼します。「いつかやる」の画面で、ほかの項目と一緒に見直せます。アイデアと元のメモは変わりません。',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('idea-someday-confirm'),
-          onPressed: () => Navigator.pop(dialog, true),
-          child: const Text('置く'),
-        ),
-      ],
-    ),
+  final ok = await askBefore(
+    context,
+    '「いつかやる」に置く',
+    '「$title」を、今は取り組まないアイデアとして「いつかやる」に置くよう依頼します。「いつかやる」の画面で、ほかの項目と一緒に見直せます。アイデアと、もとのメモは変わりません。',
+    '置く',
+    name: 'idea-someday-confirm',
   );
-  if (ok != true || !context.mounted) return;
+  if (!ok || !context.mounted) return;
   final to = NoticeTarget(context);
   try {
     final result = await c.requestSomedayReview('idea', ideaId, 'add');
@@ -240,32 +222,16 @@ Future<void> sendIdeaClose(
   String action,
 ) async {
   final reopening = action == 'reopen';
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => HubAlertDialog(
-      title: Text(reopening ? 'アイデアの一覧へ戻す' : 'アイデアをしまう'),
-      onClose: () => Navigator.pop(dialog, false),
-      content: DialogScroll(
-        child: Text(
-          reopening
-              ? '「$title」を、アイデアの一覧へ戻すよう依頼します。「いつかやる」には置きません。'
-              : '「$title」をアイデアの一覧から外し、「しまったアイデア」に移すよう依頼します。アイデアと元のメモは変わらず、検索では見つかります。「記録」の「絞り込み」の「しまったアイデア」から、いつでも戻せます。',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('idea-close-confirm'),
-          onPressed: () => Navigator.pop(dialog, true),
-          child: Text(reopening ? '戻す' : 'しまう'),
-        ),
-      ],
-    ),
+  final ok = await askBefore(
+    context,
+    reopening ? 'アイデアの一覧へ戻す' : 'アイデアをしまう',
+    reopening
+        ? '「$title」を、アイデアの一覧へ戻すよう依頼します。「いつかやる」には置きません。'
+        : '「$title」をアイデアの一覧から外し、「しまったアイデア」に移すよう依頼します。アイデアと、もとのメモは変わらず、「記録を探す」や「AIに聞く」では見つかります。「記録」の「絞り込み」の「しまったアイデア」から、いつでも戻せます。',
+    reopening ? '戻す' : 'しまう',
+    name: 'idea-close-confirm',
   );
-  if (ok != true || !context.mounted) return;
+  if (!ok || !context.mounted) return;
   final to = NoticeTarget(context);
   try {
     final result = await c.requestSomedayReview('idea', ideaId, action);
@@ -300,30 +266,18 @@ Future<void> sendIdeaLink(
   final title = repo?.ideaRecord(other)?.title ?? other;
   final linked = repo?.ideaGroupOf(me)?.linksDirectly(me, other) ?? false;
   final (heading, body, verb) = action == 'link'
-      ? ('同じ話として束ねる', '「$title」と同じ話として束ねるよう依頼します。アイデアと元のメモは変わりません。', '束ねる')
+      ? ('同じ話として束ねる', '「$title」と同じ話として束ねるよう依頼します。アイデアと、もとのメモは変わりません。', '束ねる')
       : linked
       ? ('束から外す', '「$title」との束ねを外すよう依頼します。次からは似ているアイデアの候補にも出しません。', '外す')
       : ('別の話にする', '「$title」とは別の話として、次から候補に出さないよう依頼します。', '別の話にする');
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => HubAlertDialog(
-      title: Text(heading),
-      onClose: () => Navigator.pop(dialog, false),
-      content: DialogScroll(child: Text('$body依頼は保存され、Mac miniで処理されると反映されます。')),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('idea-link-confirm'),
-          onPressed: () => Navigator.pop(dialog, true),
-          child: Text(verb),
-        ),
-      ],
-    ),
+  final ok = await askBefore(
+    context,
+    heading,
+    '$body依頼は保存され、Mac miniで処理されると反映されます。',
+    verb,
+    name: 'idea-link-confirm',
   );
-  if (ok != true || !context.mounted) return;
+  if (!ok || !context.mounted) return;
   final to = NoticeTarget(context);
   try {
     final result = await c.requestIdeaLink(

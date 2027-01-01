@@ -398,6 +398,15 @@ void main() {
       expect(find.text(HubProject.changedWarning), findsOneWidget);
     });
 
+    testWidgets('まとめがまだ作られていないときは、困りごとの色にせずに、次の反映で作られることを言う', (t) async {
+      await _open(t, {...fixtureFiles()}..remove(nowPath));
+      final note = find.ancestor(
+        of: find.text(HubProject.notMade),
+        matching: find.byType(HubNote),
+      );
+      expect(t.widget<HubNote>(note).late, isFalse);
+    });
+
     testWidgets('メモを編集した後は、まとめに届くまでだけ、ふつうの色で知らせ、AIに渡す文章を作れない訳を言う', (t) async {
       const root = Memo(
             801,

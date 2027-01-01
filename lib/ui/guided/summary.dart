@@ -65,6 +65,7 @@ extension _GuidedSummary on GuidedForm {
       WriteField(
         key: const ValueKey('guided-summary-field'),
         name: const Key('guided-summary'),
+        label: 'まとめ',
         controller: summary,
         focusNode: _summaryFocus,
         hint: 'まとめ',

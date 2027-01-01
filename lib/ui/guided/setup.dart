@@ -262,7 +262,7 @@ extension _GuidedSetup on GuidedForm {
         (
           label: '回数',
           child: WriteNote(
-            '今月の呼び出し: ${usage.calls} / ${st.monthlyLimit}回（1回の問答で、問いの数＋1回ほど）・モデル: ${guidedModelChoice(st.model).label}・Effort: 問い${st.questionEffort}／まとめ${st.summaryEffort}（AIの設定で変えられます）',
+            '今月の呼び出し: ${usage.calls} / ${st.monthlyLimit}回（1回の問答で、問いの数＋1回ほど）・モデル: ${guidedModelChoice(st.model).label}・考える深さ: 問い${st.questionEffort}／まとめ${st.summaryEffort}（AIの設定で変えられます）',
             key: const Key('guided-usage'),
             top: HubLook.of(context).touch ? 12 : 5,
           ),

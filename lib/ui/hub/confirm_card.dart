@@ -17,6 +17,7 @@ import '../dialogs/concern_dialog.dart';
 import '../dialogs/revisit_dialog.dart';
 import '../labels.dart';
 import '../look/buttons.dart';
+import '../look/field_name.dart';
 import '../look/focus_block.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
@@ -1397,31 +1398,34 @@ class _WordsField extends StatelessWidget {
             Expanded(
               child: ArrowsLeaveField(
                 controller: controller,
-                child: TextField(
-                  key: const Key('confirm-words'),
+                child: FieldName(
+                  '自分の言葉の答え',
                   controller: controller,
-                  focusNode: focusNode,
-                  readOnly: sending,
-                  minLines: 1,
-                  maxLines: 5,
-                  // 折り返して書けるようにしながら、確定で送る。
-                  keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.send,
-                  style: look.rowStyle,
-                  decoration: InputDecoration(
-                    hintText: '自分の言葉で答える',
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 13,
-                      vertical: look.touch ? 11 : 6,
+                  child: TextField(
+                    key: const Key('confirm-words'),
+                    controller: controller,
+                    focusNode: focusNode,
+                    readOnly: sending,
+                    minLines: 1,
+                    maxLines: 5,
+                    // 折り返して書けるようにしながら、確定で送る。
+                    keyboardType: TextInputType.text,
+                    textInputAction: TextInputAction.send,
+                    style: look.rowStyle,
+                    decoration: InputDecoration(
+                      hintText: '自分の言葉で答える',
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: look.touch ? 11 : 6,
+                      ),
+                      errorText: long
+                          ? '$maxChars文字・$maxLines行までで書いてください（いま${text.trim().runes.length}文字）。'
+                          : null,
                     ),
-                    errorText: long
-                        ? '$maxChars文字・$maxLines行までで書いてください（いま${text.trim().runes.length}文字）。'
-                        : null,
-                    errorMaxLines: 2,
+                    onEditingComplete: () {},
+                    onSubmitted: send,
                   ),
-                  onEditingComplete: () {},
-                  onSubmitted: send,
                 ),
               ),
             ),

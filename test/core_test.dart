@@ -50,7 +50,7 @@ void main() {
         project = HubRepository(fixture(files)).projects['context-hub']!;
     expect(project.nowRecordId, isNull);
     expect(project.sections['current'], isEmpty);
-    expect(project.warnings.join(' '), contains('未生成'));
+    expect(project.warnings, contains(HubProject.notMade));
   });
   test('空の認識済みVaultは空状態で、未知のフォルダーは拒否する', () {
     expect(HubRepository(fixture({})).records, isEmpty);

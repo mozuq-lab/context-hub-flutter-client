@@ -534,7 +534,8 @@ extension HubProjects on HubViewState {
       key: Key('all-project-${project.id}'),
       note: [
         project.lifecycleLabel,
-        if (project.lastActivityAt != null) _movedAt(project, now),
+        // 日数だけでは、休みにした日からの長さに見える。
+        if (project.lastActivityAt != null) '動いたのは${_movedAt(project, now)}',
       ].join('・'),
       below: below.isEmpty ? null : below,
       ruled: !first,

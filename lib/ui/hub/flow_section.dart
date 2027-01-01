@@ -39,11 +39,24 @@ String flowClosedDetail(FlowWeek w) => [
   if (w.someday > 0) 'いつかやる${w.someday}',
 ].join('・');
 
-/// 1週の1行（表と読み上げで使う）。増えた・残りは、その週にHOMEが作られていないと分からない（—）。
-String flowWeekLine(FlowWeek w) {
-  final detail = flowClosedDetail(w);
-  return '${flowWeekLabel(w.week)}の週: 増えた${w.added == null ? '—' : '${w.added}件'}・片付けた${w.closed}件${detail.isEmpty ? '' : '（$detail）'}・残り${w.open == null ? '—' : '${w.open}件'}';
+/// 1週の数。「片付けた」は、外したものなども合わせた数なので、内訳を添える。増えた・残りは、その週にMac miniが数えていないと
+/// 分からないので、分かるものだけを並べ、分からないものは終わりに言葉で書く。
+String flowCounts(FlowWeek w) {
+  final detail = flowClosedDetail(w),
+      unknown = [if (w.added == null) '増えた数', if (w.open == null) '残り'];
+  return [
+    [
+      if (w.added case final added?) '増えた$added件',
+      '片付けた${w.closed}件${detail.isEmpty ? '' : '（$detail）'}',
+      if (w.open case final open?) '残り$open件',
+    ].join('・'),
+    if (unknown.isNotEmpty) '${unknown.join('と')}は、数えられていません',
+  ].join('。');
 }
+
+/// 1週の1行（表と読み上げで使う）。
+String flowWeekLine(FlowWeek w) =>
+    '${flowWeekLabel(w.week)}の週: ${flowCounts(w)}';
 
 /// 増えた・片付けたを週ごとに並べた棒グラフ。棒の高さは全週で共通の目盛り。数は表（数字で見る）で確かめる。
 class ItemFlowChart extends StatelessWidget {
@@ -260,7 +273,7 @@ extension HubFlow on HubViewState {
   /// 最後の週の1文。最後の週が今週でない（本体がしばらくHOMEを作っていない）ときは、「今週」と書かずに週の日付で示す。
   static String _latest(List<FlowWeek> weeks) {
     final last = weeks.last, current = last.week == flowWeekOf(hubToday());
-    return '${current ? '今週' : '${flowWeekLabel(last.week)}の週（最後の集計）'}: 増えた${last.added == null ? '—' : '${last.added}件'}・片付けた${last.closed}件・残り${last.open == null ? '—' : '${last.open}件'}';
+    return '${current ? '今週' : '${flowWeekLabel(last.week)}の週（最後の集計）'}: ${flowCounts(last)}';
   }
 
   /// 全体の推移（「この7日間」のいちばん下）。本体が作っていなければ出さない。

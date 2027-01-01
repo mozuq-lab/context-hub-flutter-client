@@ -820,8 +820,16 @@ void main() {
     await tapShown(tester, find.byKey(const Key('project-metrics-edit')));
     await tester.tap(find.byKey(const Key('metric-add')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('metric-name-0')), '原稿');
+    // 名前が要ることは、足したばかりの行では言わず、単位だけを書いた行で伝える。
+    String? problem() => tester
+        .widget<TextField>(find.byKey(const Key('metric-name-0')))
+        .decoration!
+        .errorText;
+    expect(problem(), isNull);
     await tester.enterText(find.byKey(const Key('metric-unit-0')), '枚');
+    await tester.pumpAndSettle();
+    expect(problem(), isNotNull);
+    await tester.enterText(find.byKey(const Key('metric-name-0')), '原稿');
     await tester.enterText(find.byKey(const Key('metric-target-0')), '３００');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('metrics-submit')));

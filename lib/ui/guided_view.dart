@@ -110,6 +110,7 @@ class _GuidedPageState extends State<GuidedPage> {
                   WriteField(
                     key: const ValueKey('write-field'),
                     name: const Key('guided-seed'),
+                    label: 'AIと考えるきっかけ',
                     controller: _text,
                     focusNode: _focus,
                     hint: form.hint,

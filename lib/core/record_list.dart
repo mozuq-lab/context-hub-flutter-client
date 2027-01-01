@@ -355,6 +355,12 @@ String recordSnippet(String text, List<String> tokens, {int max = 160}) {
   return clip('${start > 0 ? '…' : ''}${shown.substring(start)}', max);
 }
 
+/// アイデア（[idea]）の、AIが書いた要約。もとのメモの文（[body]）にそのまま書いてあれば、繰り返しになるのでnull。
+String? ideaSummary(HubRecord idea, String body) {
+  String flat(String text) => text.replaceAll(RegExp(r'\s+'), ' ');
+  return flat(body).contains(flat(idea.title)) ? null : idea.title;
+}
+
 /// 語（[tokens]。[HubRepository.searchTokens]の形）のどれかが、[text]に入っているか。
 bool recordTouches(String text, List<String> tokens) {
   if (tokens.isEmpty) return false;
