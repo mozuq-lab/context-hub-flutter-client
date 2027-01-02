@@ -114,7 +114,7 @@ extension _HubShellSettings on _HubShellState {
                 ListTile(
                   key: const Key('work-settings'),
                   leading: const Icon(Icons.checklist_outlined),
-                  title: const Text('本人の一覧'),
+                  title: Text(c.workActive ? '今日と次の一手' : '一覧の切り替え'),
                   subtitle: Text(c.workStatus),
                   trailing: chevron,
                   onTap: () => show('home'),

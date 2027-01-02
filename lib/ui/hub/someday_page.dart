@@ -20,6 +20,7 @@ import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../memo_line.dart' show NextSource;
 import '../undo.dart';
+import '../work_items.dart' show addWorkItem;
 import 'columns.dart';
 import 'confirm_card.dart';
 import 'confirm_groups.dart';
@@ -97,11 +98,22 @@ extension HubSomeday on HubViewState {
   Widget somedayScreen(List<Widget> notices) {
     final today = hubToday(),
         days = repo.intakeFeatures.somedayReviewDays,
-        all = repo.somedayEntries,
-        stale = repo
-            .staleSomedayEntries(today)
-            .where((e) => !repo.somedayAsked(e))
+        all = repo.somedayEntries
+            .where((e) => !c.workSwitching || e.kind != 'item')
+            .toList(),
+        stale = all
+            .where((e) => e.stale(today, days) && !repo.somedayAsked(e))
             .length;
+    // 以前の項目の中身を開いたまま切り替わった場合も、一覧から消えた行を操作させない。
+    if (c.workSwitching &&
+        nextPicked != null &&
+        !all.any((e) => somedayId(e) == nextPicked)) {
+      nextPicked = null;
+      nextPaneOpen = null;
+      if (closeNextSheet case final close?) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => close());
+      }
+    }
     final groups = [
       for (final (kind, name, title) in const [
         ('item', 'someday-items', 'やること・決めること'),
@@ -126,10 +138,12 @@ extension HubSomeday on HubViewState {
       notices: notices,
       middle: (frame) {
         final look = HubLook.of(context),
-            view = listView(
-              nextListOf(repo, now: hubNow(), picked: c.today.keys),
-              frame,
-            );
+            view = c.workSwitching
+                ? null
+                : listView(
+                    nextListOf(repo, now: hubNow(), picked: c.today.keys),
+                    frame,
+                  );
         final (text, key) = !repo.intakeFeatures.someday && all.isEmpty
             ? (
                 'Mac miniの本体が「いつかやる」に対応していません。本体を更新すると使えます。',
@@ -139,8 +153,10 @@ extension HubSomeday on HubViewState {
             ? ('まだ一覧がありません。Mac miniの次の反映の後に並びます。', 'someday-missing')
             : all.isEmpty
             ? (
-                'いまは空です。やることを押して「ほか」の「「いつかやる」へ移す」を選ぶと、ここに並びます。'
-                    'メモの「ほか」から置いたアイデアと、休みにしたプロジェクトも並びます。',
+                c.workSwitching
+                    ? 'いまは空です。メモの「ほか」から置いたアイデアと、休みにしたプロジェクトが並びます。'
+                    : 'いまは空です。やることを押して「ほか」の「「いつかやる」へ移す」を選ぶと、ここに並びます。'
+                          'メモの「ほか」から置いたアイデアと、休みにしたプロジェクトも並びます。',
                 'someday-empty',
               )
             : ('いまは取り組まないことを、置いておくところです。長く見直していないものから並べます。', 'someday-about');
@@ -207,7 +223,7 @@ extension HubSomeday on HubViewState {
         ];
       },
       side: ({required roomy}) => sidePane(
-        nextPickedRow(),
+        c.workSwitching ? null : nextPickedRow(),
         today: today,
         roomy: roomy,
         idleLabel: '「いつかやる」の説明',
@@ -231,7 +247,12 @@ extension HubSomeday on HubViewState {
       paneSay('行を押すと、もとのメモと、次の操作がここに出ます。', key: const Key('someday-help')),
       nextInset(
         HubFacts([
-          line('いまやる', '次の一手に戻します。アイデアは、続けて最初の次の一手を足せます。'),
+          line(
+            'いまやる',
+            c.workSwitching
+                ? 'アイデアを始めたと記録します。'
+                : '次の一手に戻します。アイデアは、続けて最初の次の一手を足せます。',
+          ),
           line('このまま置く', '見直した日だけを、今日にします。'),
           line('もうやらない', '一覧から外します。もとのメモは残り、元に戻せます。'),
         ]),
@@ -250,16 +271,16 @@ extension HubSomeday on HubViewState {
       e.kind == 'item' ? nextItemId(e.scope!, e.id) : 'someday:${e.ref}';
 
   /// 「いつかやる」の1行。左に種類の印、右に、置いて（見直して）からの長さを出す。長く見直していないものは朱で示す。
-  Widget _somedayRow(SomedayEntry e, NextView view, ColumnFrame frame) {
+  Widget _somedayRow(SomedayEntry e, NextView? view, ColumnFrame frame) {
     final id = somedayId(e),
         key = Key('someday-${digest(e.ref).substring(0, 12)}');
-    if (e.kind == 'item') {
+    if (e.kind == 'item' && view != null) {
       if (nextRowById(repo, id) case final row?) {
         return KeyedSubtree(key: key, child: nextRow(row, view));
       }
     }
     final look = HubLook.of(context),
-        today = view.today,
+        today = view?.today ?? hubToday(),
         when = somedayWhen(e, today),
         source = _ideaSource(e),
         // 休みにしたときに自分で残した、また始めるときの手がかりか、アイデアのもとのメモ（要約がメモの文のままなら、くり返さない）。
@@ -566,6 +587,11 @@ extension HubSomeday on HubViewState {
     NowItemRef? item,
     HubProject? project,
   ) async {
+    // アイデアを始める記録と、その後に本人が追加するやることは別の依頼。
+    final useWork = c.workSwitching;
+    bool canAdd() => useWork
+        ? c.workActive && c.work.view.can('create')
+        : !c.workSwitching && repo.intakeFeatures.actions;
     final (body, ok) = switch (e.kind) {
       'item' => (
         'この項目を元の欄（${e.section == 'open' ? 'まだ決めていないこと' : '次の一手'}）へ戻すよう依頼します。',
@@ -573,7 +599,8 @@ extension HubSomeday on HubViewState {
       ),
       'project' => ('このプロジェクトを進行中に戻すよう依頼します。', '進行中にする'),
       _ => (
-        '${repo.intakeFeatures.actions ? 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。続けて最初の次の一手を足せます（足さなくても構いません）。' : 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。'}$closedIdeaNote',
+        'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。'
+            '${canAdd() ? '続けて最初の次の一手を足せます（足さなくても構いません）。' : ''}$closedIdeaNote',
         'いまやる',
       ),
     };
@@ -603,7 +630,12 @@ extension HubSomeday on HubViewState {
           () => c.requestSomedayReview('idea', e.id, 'start'),
           '「${clip(e.shown, 40)}」を始めました。',
         );
-        if (saved && mounted && repo.intakeFeatures.actions) await addAction();
+        if (!saved || !mounted || !canAdd()) return;
+        if (useWork) {
+          await addWorkItem(context, c, null, 'task');
+        } else {
+          await addAction();
+        }
     }
   }
 

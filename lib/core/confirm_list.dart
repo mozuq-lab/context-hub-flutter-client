@@ -116,6 +116,7 @@ List<ConfirmCard> confirmCardsOf(
   HubRepository repo, {
   required Reflection reflection,
   required DateTime now,
+  bool workSwitching = false,
 }) {
   final today = hubToday(now), backup = repo.backup.warnings(now);
   final replies = <ReplyCard>[], checks = <WaitCheckCard>[];
@@ -137,13 +138,16 @@ List<ConfirmCard> confirmCardsOf(
     }
   }
 
-  for (final p in repo.actionableProjects) {
-    for (final i in p.nowItems) {
-      wait(p.id, i);
+  // 質問への返答も返事待ちの確認も、従来の項目を変更する操作。切り替え中は数にも含めない。
+  if (!workSwitching) {
+    for (final p in repo.actionableProjects) {
+      for (final i in p.nowItems) {
+        wait(p.id, i);
+      }
     }
-  }
-  for (final i in repo.unassignedWaitingActions) {
-    wait(unassignedScope, i);
+    for (final i in repo.unassignedWaitingActions) {
+      wait(unassignedScope, i);
+    }
   }
   int since(ItemCard a, ItemCard b) =>
       (a.item.waitingSince ?? '').compareTo(b.item.waitingSince ?? '');
@@ -154,7 +158,7 @@ List<ConfirmCard> confirmCardsOf(
     for (final p in repo.orderedProjects)
       if (p.nowConflict != null && repo.conflictRequestIdFor(p.id) == null)
         ConflictCard(p, p.nowConflict!),
-    if (repo.intakeFeatures.questionAnswers)
+    if (!workSwitching && repo.intakeFeatures.questionAnswers)
       for (final q in repo.waitingQuestions) QuestionCard(q.scope, q.item),
     ...replies..sort(since),
     ...checks..sort(since),
@@ -186,6 +190,9 @@ enum ConfirmGroup {
 
   /// 種類の名前と、その画面の頭に添える説明。
   final String title, note;
+
+  /// 従来の項目だけを扱う種類。切り替え後は以前の一覧へ直接戻るときも開かない。
+  bool get oldItems => const {done, check, candidate, open}.contains(this);
 }
 
 /// 済んだと読める文が見つかった項目（[hints]は、まだ「違う」と答えていないもの）。
@@ -202,7 +209,9 @@ class ConfirmGroups {
     required this.now,
     this.picked = const {},
     this.of,
+    this.workSwitching = false,
   });
+  final bool workSwitching;
   final HubRepository repo;
   final DateTime now;
 
@@ -307,10 +316,11 @@ class ConfirmGroups {
 
   late final List<SomedayEntry> someday = [
     for (final e in repo.staleSomedayEntries(today))
-      if (!repo.somedayAsked(e)) e,
+      if ((!workSwitching || e.kind != 'item') && !repo.somedayAsked(e)) e,
   ];
 
   int count(ConfirmGroup group) => switch (group) {
+    _ when workSwitching && group.oldItems => 0,
     ConfirmGroup.done => done.length,
     ConfirmGroup.stall => stalled.length,
     ConfirmGroup.check => checks.length,

@@ -17,6 +17,7 @@ import '../look/row.dart';
 import '../look/tap.dart';
 import '../undo.dart';
 import '../withdraw.dart';
+import '../work_board.dart';
 import 'candidate_drops.dart';
 import 'columns.dart';
 import 'confirm_card.dart';
@@ -86,9 +87,14 @@ extension HubConfirm on HubViewState {
 
   /// 1件ずつ答えるもの（「あとで」に回したものも含む）。答えを送っている間のカードは、一覧から消えても先頭に残す。
   List<ConfirmCard> confirmAll() {
-    final cards = confirmCardsOf(repo, reflection: c.reflection, now: hubNow()),
+    final cards = confirmCardsOf(
+          repo,
+          reflection: c.reflection,
+          now: hubNow(),
+          workSwitching: c.workSwitching,
+        ),
         held = confirmHeld ?? _written(cards);
-    return held == null
+    return held == null || c.workSwitching && held is ItemCard
         ? cards
         : [
             held,
@@ -126,7 +132,27 @@ extension HubConfirm on HubViewState {
   // ---- 画面 ----
 
   Widget confirmScreen(List<Widget> notices) {
-    final groups = ConfirmGroups(repo, now: hubNow(), picked: c.today.keys);
+    final groups = ConfirmGroups(
+      repo,
+      now: hubNow(),
+      picked: c.today.keys,
+      workSwitching: c.workSwitching,
+    );
+    // 項目を開いたまま切り替わったときや、以前の画面へ戻ったときも旧操作を復元しない。
+    if (c.workSwitching) {
+      if (confirmGroup?.oldItems ?? false) {
+        confirmGroup = null;
+        confirming.dropping = null;
+        confirmChoosing = null;
+      }
+      if (nextPicked != null && nextPickedRow() != null) {
+        nextPicked = null;
+        nextPaneOpen = null;
+        if (closeNextSheet case final close?) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => close());
+        }
+      }
+    }
     if (confirmGroup case final group?) {
       return confirmGroupScreen(group, groups, notices);
     }
@@ -167,6 +193,7 @@ extension HubConfirm on HubViewState {
           nextInset(confirmCard(card))
         else
           nextInset(_cardEntry(queue.length)),
+        if (c.workActive) nextInset(WorkBoard(c, page: 'review')),
         if (groups.present.isNotEmpty) _groupList(groups, next: all.isEmpty),
         ?_missingRevisits(groups.today),
         ?_heldConcerns(groups.today),
@@ -223,7 +250,7 @@ extension HubConfirm on HubViewState {
     final look = HubLook.of(context),
         sub = look.bodyStyle.copyWith(color: look.sub),
         whole = attentionComplete(repo);
-    if (later == 0 && groups.present.isNotEmpty) {
+    if (later == 0 && (groups.present.isNotEmpty || c.workActive)) {
       return PhraseText(
         whole ? '先に答えるものは、ありません。' : '読めている分には、先に答えるものはありません。',
         key: const Key('confirm-none'),
@@ -339,11 +366,17 @@ extension HubConfirm on HubViewState {
         key: confirmFoot,
         padding: const EdgeInsets.only(top: 8, bottom: 6),
         child: HubLine(
-          kinds == 0 && answers > 0 ? '今回の答え' : 'まとめて見るもの',
+          c.workActive
+              ? 'AIからの提案とまとめて見るもの'
+              : kinds == 0 && answers > 0
+              ? '今回の答え'
+              : 'まとめて見るもの',
           key: const Key('confirm-list-open'),
           focusNode: nextLine(_opener(null)),
           ruled: true,
-          note: kinds > 0
+          note: c.workActive
+              ? null
+              : kinds > 0
               ? '$kinds種類'
               : answers > 0
               ? '$answers件'
@@ -359,7 +392,9 @@ extension HubConfirm on HubViewState {
   /// （候補があるときは、その一覧の下にある）。
   Widget _historyPart(ConfirmGroups groups) {
     final old = repo.review.attention.length,
-        dropped = groups.candidates.isEmpty ? repo.droppedCandidates.length : 0;
+        dropped = !c.workSwitching && groups.candidates.isEmpty
+            ? repo.droppedCandidates.length
+            : 0;
     return Padding(
       padding: EdgeInsets.only(top: groups.present.isEmpty ? 28 : 18),
       child: Column(
@@ -472,6 +507,14 @@ extension HubConfirm on HubViewState {
     for (final answer in confirming.answers) ?_answerLine(answer),
   ];
 
+  /// 切り替え中も方針とプロジェクト案の取り消しはできる。旧項目の操作は履歴だけ残す。
+  AnswerReversal? _reversal(String id) {
+    final result = repo.reversalOf(id);
+    if (!c.workSwitching || result?.state != ReversalState.ready) return result;
+    final way = result?.way;
+    return way is UndoAnswer && way.kind.dropped ? result : null;
+  }
+
   /// 答えの1行。取り消したものは出さない。複数の依頼を送った答えは、まだ受け取られていない分だけを取り消せる。
   Widget? _answerLine(ConfirmAnswer answer) {
     final all = answer.count(answer.requests),
@@ -503,14 +546,16 @@ extension HubConfirm on HubViewState {
             if (s.state == 'waiting' && c.canWithdraw(s)) s,
         ];
     // 受け取られた後に戻す方法。1つの答えで送った依頼のどれかに戻す方法がなければ、出さない（一部だけが戻るため）。
-    final way = reversalStateOf([for (final s in sent) repo.reversalOf(s.id)]);
+    final way = reversalStateOf([for (final s in sent) _reversal(s.id)]);
     final failed = refused == 0
             ? null
             : all > 1
             ? '$refused件が失敗'
             : '失敗',
         // 取り消すように頼んだが、まだ残っている（残っているかもしれない）。
-        going = waiting.any((s) => asked.contains(s.id)) ? '取り消し中' : null,
+        going = waiting.any((s) => asked.contains(s.id))
+            ? '取り消し中'
+            : null,
         // 右に置く操作か、いまの様子。
         end = waiting.isNotEmpty
             ? '取り消す'

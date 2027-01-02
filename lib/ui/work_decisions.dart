@@ -11,6 +11,11 @@ import 'work_items.dart';
 
 part 'work_decision_form.dart';
 
+// 以前の所属の決定を読めても、本体が記録先に挙げていなければ直接の追加も旧報告への追記もできない。
+bool _canRecordIn(WorkHistoryIndex index, String? project) =>
+    project == null ||
+    (index.screen['view']['project_ids'] as List).contains(project);
+
 /// 比較画面の有効な結論だけ。未所属は projectId が null の一つの欄として扱う。
 class WorkDecisions extends StatefulWidget {
   const WorkDecisions({
@@ -36,6 +41,8 @@ class _WorkDecisionsState extends State<WorkDecisions> {
   Widget build(BuildContext context) {
     final c = widget.controller, project = widget.projectId;
     final index = WorkHistoryIndex(c.work.view.screen!);
+    final canRecord =
+        c.work.view.can('record_decision') && _canRecordIn(index, project);
     final rows = index.active(project);
     final shown = all ? rows : rows.take(4);
     return Column(
@@ -54,7 +61,7 @@ class _WorkDecisionsState extends State<WorkDecisions> {
             ),
             TextButton.icon(
               key: const Key('work-record-decision'),
-              onPressed: c.work.view.can('record_decision')
+              onPressed: canRecord
                   ? () => _form(
                       context,
                       c,
@@ -133,7 +140,7 @@ class _WorkHistoryState extends State<WorkHistory> {
         .events(widget.projectId, c.repository)
         .where((row) => row.matches(kind))
         .toList();
-    return ExpansionTile(
+    final history = ExpansionTile(
       key: const Key('work-history'),
       tilePadding: EdgeInsets.zero,
       title: const Text('履歴'),
@@ -172,6 +179,15 @@ class _WorkHistoryState extends State<WorkHistory> {
             child: Text(all ? '先頭だけ表示' : '履歴を全件見る'),
           ),
       ],
+    );
+    // 外側の一覧のスクロール位置と、履歴の開閉を同じ場所に保存しない。
+    return KeyedSubtree(
+      key: PageStorageKey((
+        'work-history',
+        c.location?.identity,
+        widget.projectId,
+      )),
+      child: history,
     );
   }
 }
@@ -364,7 +380,9 @@ Future<void> _detail(
               else if (selection != null && related.isEmpty)
                 OutlinedButton(
                   key: const Key('work-confirm-report'),
-                  onPressed: ready('record_decision')
+                  onPressed:
+                      ready('record_decision') &&
+                          _canRecordIn(index, d['project_id'])
                       ? () => done('record_decision')
                       : null,
                   child: const Text('原文を確認して決定を記録'),

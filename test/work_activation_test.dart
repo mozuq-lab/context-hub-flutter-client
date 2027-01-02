@@ -556,14 +556,15 @@ void main() {
       await t.tap(find.text('この端末で使う'));
       await t.pumpAndSettle();
       expect(c.workActive, isTrue);
-      expect(find.textContaining('やること 1'), findsWidgets);
+      expect(find.text('案内図を印刷する'), findsOneWidget);
       expect(find.byKey(const Key('work-enable')), findsNothing);
       c.openPage('projects');
       await t.pumpAndSettle();
       expect(find.text('本人の一覧'), findsNothing);
       c.openPage('home');
       await t.pumpAndSettle();
-      expect(find.text('本人の一覧'), findsOneWidget);
+      expect(find.text('本人の一覧'), findsNothing);
+      expect(find.byKey(const Key('work-choose-today')), findsOneWidget);
       a.broken = true;
       await c.refreshQuietly();
       await t.pumpAndSettle();

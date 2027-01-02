@@ -4,6 +4,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
+import 'package:context_hub_client/ui/dialogs/guide_dialog.dart' show loadGuide;
 import 'package:context_hub_client/ui/look/facts.dart';
 import 'package:context_hub_client/ui/look/marks.dart';
 import 'package:context_hub_client/ui/look/row.dart';
@@ -371,6 +372,7 @@ void main() {
   });
 
   testWidgets('使い方の「?」から、候補の決め方の説明を開ける', (t) async {
+    await t.runAsync(() => loadGuide(rootBundle));
     await startConfirm(t, files: scopedFiles());
     await openDirect(t, 'candidates');
     for (final where in ['一覧', '詳細']) {

@@ -303,7 +303,7 @@ extension HubColumns on HubViewState {
   }) {
     final look = HubLook.of(context), side = gutter + HubRow.overhang(look);
     return FullWidth(
-      key: ValueKey(('chips', key)),
+      key: PageStorageKey(('chips', key)),
       child: FocusBlock(
         child: look.touch
             ? Row(

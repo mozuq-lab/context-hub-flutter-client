@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:context_hub_client/core/guide.dart';
 import 'package:context_hub_client/core/intake_features.dart';
+import 'package:context_hub_client/ui/dialogs/guide_dialog.dart' show loadGuide;
 import 'package:context_hub_client/ui/hub/session.dart' show hubPlaceOf;
 import 'package:context_hub_client/ui/look/buttons.dart' show HubFold;
 import 'package:context_hub_client/ui/markdown_view.dart' show SafeMarkdown;
@@ -31,6 +32,9 @@ Finder entryRow(String title) => find.byWidgetPredicate(
 );
 
 void main() {
+  // 大きな文書は別のisolateで読み込むため、仮想時間の中に入る前に同梱の説明を読み終えておく。
+  setUpAll(() => loadGuide(rootBundle));
+
   test('どの説明も決まった形で、どれかの場面に入り、使う画面と本体の対応の名前が実在する', () {
     // 形・画面・対応の名前が違えば、読み取りが例外になる。
     final scenes = readScenes();

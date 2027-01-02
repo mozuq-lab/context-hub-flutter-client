@@ -279,7 +279,7 @@ class _HubShellState extends State<HubShell> {
   /// この端末から足した問いが「まだ決めていないこと」に載ったら、「選択肢を並べる」を案内する。出したらtrue。
   bool _offerOptions() {
     final offer = c.takeOptionsOffer();
-    if (offer == null) return false;
+    if (offer == null || c.workSwitching) return false;
     final vault = c.location?.identity;
     notice(
       context,
@@ -298,7 +298,8 @@ class _HubShellState extends State<HubShell> {
               ?.itemsOf(offer.projectId)
               ?.where((i) => i.key == offer.item.key)
               .firstOrNull;
-          if (now == null ||
+          if (c.workSwitching ||
+              now == null ||
               now.resolved ||
               now.options.isNotEmpty ||
               c.repository!.itemRequestIdFor(now.key) != null ||
@@ -561,10 +562,12 @@ class _HubShellState extends State<HubShell> {
       }
       return keyboard(
         Scaffold(
-          bottomNavigationBar: wide || !has || _workHome ? null : tabBar(),
+          bottomNavigationBar: wide || !has || _workSwitchPage
+              ? null
+              : tabBar(),
           body: Row(
             children: [
-              if (wide && has && !_workHome)
+              if (wide && has && !_workSwitchPage)
                 SizedBox(
                   // 横向きのスマートフォンでは、切り欠きの分だけ広げる（中の印が縮まないように）。
                   width:
@@ -585,7 +588,7 @@ class _HubShellState extends State<HubShell> {
                   builder: (context) => MediaQuery.removePadding(
                     context: context,
                     // 左の端の余白は、左の並びが使っている。
-                    removeLeft: wide && has && !_workHome,
+                    removeLeft: wide && has && !_workSwitchPage,
                     // Androidの「戻る」は、開いている詳細を先に閉じる。
                     child: NavigatorPopHandler<Object?>(
                       onPopWithResult: (_) =>
@@ -621,7 +624,7 @@ class _HubShellState extends State<HubShell> {
   /// 本文の領域のいちばん下の画面。主な画面は、題名と操作を自分の見出しに出すので、上の帯を付けない。
   Widget _main({required bool wide, required bool has}) {
     final own = has && hubOwnHead(page), notices = _notices();
-    if (_workHome) wide = false;
+    if (_workSwitchPage) wide = false;
     return Scaffold(
       appBar: own ? null : _bar(wide: wide, has: has),
       body: SafeArea(
@@ -735,7 +738,9 @@ class _HubShellState extends State<HubShell> {
       ),
   ];
 
-  bool get _workHome => c.workSwitching && (page == 'home' || page == 'next');
+  // 通常利用では共通のナビゲーションを使う。確認前や停止中だけ、変更を止めた一覧を出す。
+  bool get _workSwitchPage =>
+      c.workSwitching && !c.workActive && (page == 'home' || page == 'next');
 
   Widget _body(List<Widget> notices, {required bool wide, required bool has}) =>
       Stack(
@@ -761,8 +766,12 @@ class _HubShellState extends State<HubShell> {
                     ? (c.restoring || (c.loading && c.location != null)
                           ? _loadingView()
                           : _welcome())
-                    : _workHome
-                    ? WorkHome(c, write: canCompose ? write : null, open: show)
+                    : _workSwitchPage
+                    ? WorkSwitchPage(
+                        c,
+                        write: canCompose ? write : null,
+                        open: show,
+                      )
                     : page == 'settings'
                     ? BackTo(goBack, child: settingsView(wide: wide))
                     : HubView(

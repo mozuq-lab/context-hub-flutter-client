@@ -227,9 +227,13 @@ extension HubConfirmGroups on HubViewState {
               padding: EdgeInsets.only(top: 4, left: wide ? 32 : 0),
               child: PhraseText(
                 // 選んでいる間は、丸も、丸の説明も出さない。
-                group == ConfirmGroup.candidate && pickingCandidates
-                    ? 'AIがメモから拾いました。'
-                    : group.note,
+                switch (group) {
+                  ConfirmGroup.candidate when pickingCandidates =>
+                    'AIがメモから拾いました。',
+                  ConfirmGroup.stall when c.workSwitching =>
+                    '$projectStaleDays日以上、動きがありません。',
+                  _ => group.note,
+                },
                 style: look.bodyStyle.copyWith(color: look.sub),
               ),
             ),
@@ -586,10 +590,13 @@ extension HubConfirmGroups on HubViewState {
         look = HubLook.of(context),
         title = project.title,
         hash = project.definitionHash,
-            // 期日のある行は「期日のあるもの」に並ぶので、まとまりの行ではなく、プロジェクトごとの件数を引く。
-            rows =
-            groups.next.counts[project.id] ?? 0,
-        folded = groups.next.stale.any((p) => p.project.id == project.id),
+        // 従来の一覧では、期日のある行を別に並べる。切り替え後は詳細で本人の項目を確かめる。
+        rows = groups.workSwitching
+            ? null
+            : groups.next.counts[project.id] ?? 0,
+        folded =
+            !groups.workSwitching &&
+            groups.next.stale.any((p) => p.project.id == project.id),
         days = daysAgo(project.lastActivityAt!, groups.now);
     // 動きが止まる前の、最後のメモ。
     final last = repo.recentMemos
@@ -606,7 +613,10 @@ extension HubConfirmGroups on HubViewState {
       first: first,
       name: project.id,
       title: title,
-      note: ['$days日前から動きなし', rows == 0 ? '次の一手なし' : '次の一手 $rows件'].join('・'),
+      note: [
+        '$days日前から動きなし',
+        if (rows != null) rows == 0 ? '次の一手なし' : '次の一手 $rows件',
+      ].join('・'),
       more: [
         if (project.outcomeLines.isNotEmpty)
           Padding(
