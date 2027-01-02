@@ -91,8 +91,7 @@ extension HubRepositorySearch on HubRepository {
   /// アイデアの一覧（新しい順）。本人がしまったアイデアは除く。
   List<HubRecord> get ideas => _ordered
       .where(
-        (r) =>
-            r.kind == 'idea' && !closedIdea(r.sourceId) && !_hiddenIdea(r),
+        (r) => r.kind == 'idea' && !closedIdea(r.sourceId) && !_hiddenIdea(r),
       )
       .toList();
 
@@ -306,13 +305,15 @@ extension HubRepositorySearch on HubRepository {
   }
 
   /// 出典付きの文脈。統合済みのプロジェクトを指定したときは、統合先の現在地・方針・関連メモを返す（本体と同じ）。
-  String context(String given, {int maxChars = 6000}) {
+  String context(String given, {int maxChars = 6000, WorkView? work}) {
     final id = resolveProject(given), project = projects[id];
     if (project == null || maxChars < 200) {
       throw const FormatException('対象と文字数上限を確認してください。');
     }
     if (copyBlocked({id}) || !project.intact) {
-      throw const FormatException('読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。');
+      throw const FormatException(
+        '読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。',
+      );
     }
     if (project.beforeEdit) {
       throw const FormatException(
@@ -320,6 +321,9 @@ extension HubRepositorySearch on HubRepository {
       );
     }
     _requireSecretPolicy();
+    if (work != null || !_legacyContextAllowed) {
+      return _workContext(project, work, maxChars);
+    }
     // 別AIへ渡す資料なので、秘密情報らしい文字列は伏せる（本体のcontextと同じ）。抜粋で値が途切れないよう、切る前に伏せる。
     final policy =
         '${secretPolicy.redact(PolicyReader(snapshot).read(id).text)}\n\n';
@@ -440,15 +444,25 @@ extension HubRepositorySearch on HubRepository {
   ({String text, List<String> included, List<String> omitted}) bundleContext(
     List<String> recordIds, {
     int maxChars = 6000,
+    WorkView? work,
   }) {
     if (maxChars < 200) throw const FormatException('文字数上限を確認してください。');
     if (recordIds.isEmpty) throw const FormatException('かごに記録がありません。');
     // 資料に入るプロジェクトが決まる前でも、どれにも関係しうる問題があれば止める。
     if (copyBlocked(const {})) {
-      throw const FormatException('読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。');
+      throw const FormatException(
+        '読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。',
+      );
     }
     _requireSecretPolicy();
-    String projectLabel(String id) => '${projects[id]?.title ?? id}（$id）';
+    final current = work != null || !_legacyContextAllowed
+        ? _workMaterial(work)
+        : null;
+    String safe(String value) =>
+        current?.safe(value) ?? secretPolicy.redact(value);
+    String label(String value) => current?.safe(value) ?? value;
+    String projectLabel(String id) =>
+        '${label(projects[id]?.title ?? id)}（$id）';
     final blocks = <({String id, String text})>[], seen = <String>{};
     final policyProjects = <String>{}, scope = <String>{};
     for (final id in recordIds) {
@@ -465,7 +479,7 @@ extension HubRepositorySearch on HubRepository {
         if (owned != null) policyProjects.add(owned);
         scope.addAll(unit.related);
         out.writeln(
-          '## [${root.sourceId}](${root.path}) | ${displayTime(root.at)} | ${_oneLine(root.source)} / ${root.origin}${root.origin == 'ai-self-report' ? '（AI自己報告・独立検証なし）' : ''}',
+          '## [${root.sourceId}](${root.path}) | ${displayTime(root.at)} | ${_oneLine(label(root.source))} / ${root.origin}${root.origin == 'ai-self-report' ? '（AI自己報告・独立検証なし）' : ''}',
         );
         final state = switch (latest.status) {
           'organized' => '整理済み',
@@ -476,6 +490,7 @@ extension HubRepositorySearch on HubRepository {
         out.writeln(
           '種類: ${root.kind == 'action' ? _actionName(root) : HubRepository._bundleKindLabels[root.kind]} / 状態: $state',
         );
+        if (current != null) out.writeln('履歴として選んだ原文です。現在の項目や決定を示すものではありません。');
         if (owned != null) out.writeln('プロジェクト: ${projectLabel(owned)}、本人指定');
         final estimated = unit.related.where((p) => p != owned).toList()
           ..sort();
@@ -490,10 +505,10 @@ extension HubRepositorySearch on HubRepository {
               root.kind != 'action' &&
               unit.receipt?['input_id'] != latest.sourceId;
           out.writeln(
-            '${pending ? '訂正未反映（旧解釈を表示・最新とは限りません）' : '訂正反映済み'}: ${unit.chain.map((r) => '[${r.sourceId}](${r.path})').join(' → ')}',
+            '${pending ? (current == null ? '訂正未反映（旧解釈を表示・最新とは限りません）' : '訂正未反映') : '訂正反映済み'}: ${unit.chain.map((r) => '[${r.sourceId}](${r.path})').join(' → ')}',
           );
         }
-        if (unit.summary != null) {
+        if (current == null && unit.summary != null) {
           out.writeln(
             '有効解釈（AI整理・未検証）: ${_oneLine(secretPolicy.redact(unit.summary!))}',
           );
@@ -503,11 +518,16 @@ extension HubRepositorySearch on HubRepository {
               ? '本文（最新の訂正 [${latest.sourceId}](${latest.path})）:'
               : '本文:',
         );
-        out.write(HubRepository.fenced(secretPolicy.redact(latest.body)));
+        out.write(HubRepository.fenced(safe(latest.body)));
         blocks.add((id: root.sourceId, text: out.toString()));
         continue;
       }
       if (record.kind == 'project') {
+        if (current != null) {
+          throw const FormatException(
+            '従来のまとめは項目の変更を反映しません。かごから外し、プロジェクトの「AIに渡す文章」を使ってください。',
+          );
+        }
         // 統合済みのプロジェクトのNOWは、統合先のNOWとして束ねる（本体と同じ）。
         final project = projects[resolveProject(record.sourceId)];
         if (project == null || !project.intact) {
@@ -583,15 +603,17 @@ extension HubRepositorySearch on HubRepository {
         ...record.warnings,
         for (final notice in {for (final e in record.edits) e.notice}) notice,
       ]) {
-        out.writeln('注意: $w');
+        out.writeln('注意: ${label(w)}');
       }
       out.writeln('本文:');
-      out.write(HubRepository.fenced(secretPolicy.redact(record.body)));
+      out.write(HubRepository.fenced(safe(record.body)));
       blocks.add((id: record.sourceId, text: out.toString()));
     }
     // 資料に入るプロジェクト（方針・帰属・関連候補）のフォルダーの問題も止める。
     if (copyBlocked({...policyProjects, ...scope})) {
-      throw const FormatException('読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。');
+      throw const FormatException(
+        '読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。',
+      );
     }
     // 別AIへ渡す資料なので、contextと同じく秘密情報らしい文字列は伏せる。本文は記録ごとに伏せる。
     final policy = secretPolicy.redact(
@@ -627,6 +649,9 @@ extension HubRepositorySearch on HubRepository {
     }
     final text =
         '$head\n${kept.join('\n\n')}${kept.isEmpty ? '（上限に収まる記録がありません）' : ''}${footer(omitted)}\n';
+    if (current != null && current.hidden(text)) {
+      throw const FormatException('方針や出典に相手の名前が含まれるため、AIに渡せません。');
+    }
     if (text.length > maxChars) {
       throw const FormatException('上限に収まりません。上限を増やすか、記録を減らしてください。');
     }
@@ -635,12 +660,17 @@ extension HubRepositorySearch on HubRepository {
 
   /// プロジェクトを決めずに「AIと考える」を始めるときの資料。共通方針、進行中のプロジェクトの名前、最近のメモ。
   /// [context]と同じく、欠損・整合性の警告があれば使わない。
-  String vaultContext({int maxChars = 6000}) {
+  String vaultContext({int maxChars = 6000, WorkView? work}) {
     if (maxChars < 200) throw const FormatException('文字数上限を確認してください。');
     if (copyBlocked()) {
-      throw const FormatException('読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。');
+      throw const FormatException(
+        '読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。',
+      );
     }
     _requireSecretPolicy();
+    if (work != null || !_legacyContextAllowed) {
+      return _workContext(null, work, maxChars);
+    }
     final policy =
         '${secretPolicy.redact(PolicyReader(snapshot).read().text)}\n\n';
     if (policy.length + 100 > maxChars) {

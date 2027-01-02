@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
+
 import '../ai/claude_client.dart';
 import '../ai/guided_services.dart';
 import '../core/guided.dart';
@@ -19,6 +21,15 @@ class GuidedContext {
   const GuidedContext.none([this.reason]) : text = '', label = 'none';
   final String text, label;
   final String? reason;
+
+  /// 従来の資料の出力時刻だけは、作り直すたびに変わる。方針や本文の変更は無視しない。
+  bool matches(String saved) {
+    final time = RegExp(
+      r'\n\n出力時点: \d{4}-\d\d-\d\d \d\d:\d\d JST\n以下は出典付き資料です。',
+    );
+    String words(String value) => value.replaceFirst(time, '\n');
+    return words(text) == words(saved);
+  }
 }
 
 enum GuidedPhase { setup, question, summary }
@@ -143,8 +154,7 @@ class GuidedController extends ChangeNotifier {
       keyProblem = null;
     } catch (_) {
       _key = null;
-      keyProblem =
-          'この端末の保管場所からAPIキーを読み出せませんでした。Macでキーチェーンの確認が出たときは「常に許可」を選んでください。「もう一度読み出す」で試し直すか、AIの設定で登録し直せます。';
+      keyProblem = 'この端末の保管場所からAPIキーを読み出せませんでした。Macでキーチェーンの確認が出たときは「常に許可」を選んでください。「もう一度読み出す」で試し直すか、AIの設定で登録し直せます。';
     }
   }
 
@@ -161,23 +171,19 @@ class GuidedController extends ChangeNotifier {
       hub.repository?.secretPolicy ??
       SecretPolicy.unavailable('Vaultを読み込めていません');
 
-  String? _title(GuidedSession s) =>
-      s.project == null ? null : hub.repository?.projects[s.project]?.title;
+  String? _title(GuidedSession s) => s.project == null || hub.workSwitching
+      ? null
+      : hub.repository?.projects[s.project]?.title;
 
   /// プロジェクト（nullならVault全体）の資料。始める前に本人へ見せ、そのまま送る。
   GuidedContext buildContext(String? project) {
     final repo = hub.repository;
     if (repo == null) return const GuidedContext.none('Vaultを読み込めていません。');
     try {
-      return project == null
-          ? GuidedContext(
-              repo.vaultContext(maxChars: guidedContextChars),
-              'vault',
-            )
-          : GuidedContext(
-              repo.context(project, maxChars: guidedContextChars),
-              'project',
-            );
+      return GuidedContext(
+        hub.aiContext(repo, project, maxChars: guidedContextChars),
+        project == null ? 'vault' : 'project',
+      );
     } on FormatException catch (e) {
       return GuidedContext.none(e.message);
     } catch (_) {
@@ -265,6 +271,45 @@ class GuidedController extends ChangeNotifier {
     await ask();
   }
 
+  /// 最新の資料を見てから差し替える。それまでの問答・資料を作った範囲は変えない。
+  GuidedContext? updatedMaterial;
+  Future<void> useUpdatedMaterial(GuidedContext seen) async {
+    final s = active;
+    if (s == null || busy || locked || !identical(seen, updatedMaterial)) {
+      return;
+    }
+    s.context = seen.text;
+    updatedMaterial = null;
+    if (phase == GuidedPhase.summary) {
+      await summarize();
+    } else {
+      await ask();
+    }
+  }
+
+  /// 続きや再試行も含め、送る直前に毎回、保存していた資料と同じかを確かめる。
+  Future<void> _verifyMaterial(GuidedSession session, int epoch) async {
+    try {
+      final verified = await hub.verifiedForIdeas();
+      if (epoch != _epoch ||
+          session.vault != hub.location?.identity ||
+          !identical(verified, hub.repository)) {
+        throw const FormatException('資料を確認できませんでした。もう一度試してください。');
+      }
+      final fresh = buildContext(session.contextProject);
+      if (fresh.text.isEmpty) {
+        throw FormatException(fresh.reason ?? '資料を作れませんでした。');
+      }
+      if (fresh.label != session.contextLabel ||
+          !fresh.matches(session.context)) {
+        if (fresh.label == session.contextLabel) updatedMaterial = fresh;
+        throw const FormatException('資料が変わったため送信を止めました。新しい資料を確認してください。');
+      }
+    } on FormatException catch (e) {
+      throw ModelException(e.message);
+    }
+  }
+
   /// Claude APIを1回呼ぶ。月の上限を超えるなら呼ばない。回数は送る前に数える。
   /// 伏せ字の追加規則を確かめられなければ呼ばない（回数も数えない）。
   Future<ModelReply> _call(
@@ -279,7 +324,7 @@ class GuidedController extends ChangeNotifier {
     }
     final secrets = secretPolicy;
     if (!secrets.usable) throw ModelException(secrets.problem!);
-    final prompt = build(secrets);
+    updatedMaterial = null;
     final usage = st.usage.current(services.clock());
     if (usage.calls >= st.monthlyLimit) {
       throw ModelException(
@@ -296,10 +341,23 @@ class GuidedController extends ChangeNotifier {
     // 強制終了されても回答と回数を失わないよう、送る前に残す。残せなかったとき、残す間に
     // 中止・終了されたときは送らず（課金しない）、送らなかった1回は数えない。
     final kept = await _persist();
-    if (!kept || epoch != _epoch) {
+    ModelException? problem;
+    final session = active;
+    if (kept &&
+        epoch == _epoch &&
+        session != null &&
+        session.context.isNotEmpty) {
+      try {
+        await _verifyMaterial(session, epoch);
+      } on ModelException catch (e) {
+        problem = e;
+      }
+    }
+    if (!kept || epoch != _epoch || problem != null) {
       st.usage = st.usage.add(services.clock(), calls: -1);
       // 画面を閉じた後も、利用回数は端末に残す（使った分を数え漏らさない）。
       if (kept) await _persist();
+      if (problem != null) throw problem;
       throw ModelException(
         kept
             ? '中止しました。'
@@ -307,7 +365,7 @@ class GuidedController extends ChangeNotifier {
       );
     }
     try {
-      final reply = await services.model.send(prompt, apiKey: key);
+      final reply = await services.model.send(build(secretPolicy), apiKey: key);
       st.usage = st.usage.add(services.clock(), used: reply.usage);
       if (epoch != _epoch) _persist();
       return reply;
@@ -754,6 +812,7 @@ class GuidedController extends ChangeNotifier {
     if (st == null || busy || saving) return;
     if (locked && !confirmedOnce && result?.saved != true) return;
     _debounce?.cancel();
+    updatedMaterial = null;
     active = null;
     if (result?.saved != true) st.session = null;
     result = null;

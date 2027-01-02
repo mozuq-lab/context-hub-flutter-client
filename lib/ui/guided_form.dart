@@ -217,6 +217,8 @@ class GuidedForm extends ChangeNotifier {
           late: true,
           top: 0,
         ),
+      if (!g.busy && g.error != null && g.updatedMaterial != null)
+        _checkMaterial(context, g.updatedMaterial!),
       ...g.phase == GuidedPhase.summary
           ? _summary(context)
           : _question(context),
@@ -393,6 +395,23 @@ class GuidedForm extends ChangeNotifier {
       ],
     ),
   );
+
+  Widget _checkMaterial(BuildContext context, GuidedContext material) =>
+      HubLink(
+        '新しい資料を確認',
+        key: const Key('guided-check-material'),
+        onPressed: () async {
+          if (await _confirm(
+                context,
+                'これまでの問答と一緒に送りますか？',
+                material.text,
+                'この資料で続ける',
+              ) &&
+              !_gone) {
+            await g.useUpdatedMaterial(material);
+          }
+        },
+      );
 
   /// AIを呼べなかった・保存できなかった訳。
   Widget _error(String words) => KeepInView(

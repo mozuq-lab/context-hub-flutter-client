@@ -17,7 +17,24 @@ extension HubControllerContextBasket on HubController {
   }
 
   Future<String> context(String project) async =>
-      (await _verifiedRepository()).context(project);
+      aiContext(await _verifiedRepository(), project);
+
+  /// コピーと「AIと考える」の資料は同じ範囲に限る。宣言の未着や端末未確認時に旧まとめに戻らない。
+  String aiContext(HubRepository repo, String? project, {int maxChars = 6000}) {
+    final current = _forAI(repo);
+    return project == null
+        ? repo.vaultContext(maxChars: maxChars, work: current)
+        : repo.context(project, maxChars: maxChars, work: current);
+  }
+
+  WorkView? _forAI(HubRepository repo) {
+    if (!identical(repo, repository) || workSwitching && !workActive) {
+      throw const FormatException(
+        '本人の一覧を確認できません。同期とこの端末での利用開始を確認し、表示を更新してください。',
+      );
+    }
+    return workActive ? work.view : null;
+  }
 
   /// 問いについてAIに案を頼む直前にも、コピーと同じく確認中の変更を検出する。
   Future<HubRepository> verifiedForIdeas() async {
@@ -137,11 +154,10 @@ extension HubControllerContextBasket on HubController {
       throw StateError('文字数上限を選び直してください。');
     }
     final syncing = _markPreference('basket');
-    return _setBasket(
-      (current) => Basket(ids: current.ids, maxChars: maxChars),
-    ).then((_) {
-      if (syncing) _preferenceChangedSaved();
-    });
+    return _setBasket((current) => Basket(ids: current.ids, maxChars: maxChars))
+        .then((_) {
+          if (syncing) _preferenceChangedSaved();
+        });
   }
 
   /// かごの記録を、コピーの直前に読み直したVaultから1つの文章にまとめる。
@@ -157,6 +173,6 @@ extension HubControllerContextBasket on HubController {
     )) {
       throw StateError('かごに見つからない記録があります。かごから外してください。');
     }
-    return parsed.bundleContext(ids, maxChars: maxChars);
+    return parsed.bundleContext(ids, maxChars: maxChars, work: _forAI(parsed));
   }
 }
