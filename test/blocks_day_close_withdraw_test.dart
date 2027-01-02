@@ -21,7 +21,7 @@ import 'fixtures.dart';
 const nextKey =
         '51e28c36b6a67de852103a7bc6c5a359c0f911784ce7692f495c5131f4b38167',
     openKey =
-        'e2094bb522ac5dba10c3015d8ca2773e6681917be43b5082261a8624fcfdcb99',
+        '579b6b03a76d839c7007b483a5ae4a858fb3c4db0c75cf61282b595535f3571b',
     questionKey =
         'b46ddfa824fc94f36f17d2c124d7b71e886c0ee98e949d676874182940d288e4';
 const blockId = 'BLK-01KAXQZ0000000000000000000';
@@ -591,7 +591,7 @@ void main() {
     expect(find.byKey(const Key('blocks-dialog')), findsOneWidget);
     // 自分自身は選べない。
     expect(find.byKey(Key('blocks-choice-$tag')), findsNothing);
-    await tester.enterText(find.byKey(const Key('blocks-search')), 'Discord');
+    await tester.enterText(find.byKey(const Key('blocks-search')), '通知の実機');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('blocks-choice-${openKey.substring(0, 12)}')));
     await tester.pumpAndSettle();

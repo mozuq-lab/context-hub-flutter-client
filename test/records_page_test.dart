@@ -705,7 +705,7 @@ void main() {
       // この回を付けた項目の、いまの中身に替わる（見本の回は、まだ決めていないことに付けてある）。
       await press(t, at('record-item'));
       expect(at('record-item'), findsNothing);
-      expect(pane(t).first, 'Discord実機接続は承認後に確認する。');
+      expect(pane(t).first, '通知の実機接続は承認後に確認する。');
       // 週次レビューをした印は、中身がないので押せない。
       await press(t, at('pane-close'));
       await press(t, at('day-next'));

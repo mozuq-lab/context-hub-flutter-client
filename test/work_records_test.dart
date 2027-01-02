@@ -76,7 +76,7 @@ void main() {
     list.add({...a, 'key': 'f' * 64, 'text': '${a['text']} 追記<!--x'});
     final line = files[nowPath]!
         .split('\n')
-        .firstWhere((l) => l.startsWith('- 未解決: Discord'));
+        .firstWhere((l) => l.startsWith('- 未解決: 通知の実機'));
     final extra = line.replaceFirst(' [IN-', ' 追記&lt;!--x [IN-');
     final repo = HubRepository(
       fixture({
@@ -343,7 +343,7 @@ void main() {
     // NOWが変わったVaultを読み直すと、変化のあったプロジェクトとして表示する。
     final project = HubRepository(fixture(files)).projects[projectId]!;
     final now = files[nowPath]!.replaceFirst(
-      '- 未解決: Discord実機接続は承認後に確認する。',
+      '- 未解決: 通知の実機接続は承認後に確認する。',
       '- 未解決: 配布方法を決める。',
     );
     expect(now, isNot(files[nowPath]));
@@ -356,7 +356,7 @@ void main() {
     await tester.tap(find.byKey(const Key('all-project-$projectId')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-changes')), findsOneWidget);
-    expect(find.textContaining('外れた（まだ決めていないこと）: Discord実機接続'), findsOneWidget);
+    expect(find.textContaining('外れた（まだ決めていないこと）: 通知の実機接続'), findsOneWidget);
     expect(find.byKey(const Key('new-entry')), findsOneWidget);
     // 開いた時点で既読にし、ホームの印は消える。
     final stored = jsonDecode(access.states['settings.json']!) as Map;

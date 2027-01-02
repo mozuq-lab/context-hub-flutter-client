@@ -482,7 +482,7 @@ void main() {
     );
     await openNextRow(tester, tag);
     expect(inside('progress-label-$tag', 'A社分まで済'), findsOneWidget);
-    expect(inside('after-note-$tag', 'Discord実機接続は承認後に確認する。'), findsOneWidget);
+    expect(inside('after-note-$tag', '通知の実機接続は承認後に確認する。'), findsOneWidget);
     // これまでの動きは畳んである。日付は、画面のほかの所と同じ短い書き方にする。
     expect(find.text('手順に分けた（3個）'), findsNothing);
     await openHistory(tester);
@@ -525,7 +525,7 @@ void main() {
 
     // 先に済ませることから、その項目へ移れる。そちらには、待っている項目が並ぶ。
     await openNextRow(tester, tag);
-    await tapShown(tester, inside('after-note-$tag', 'Discord実機接続は承認後に確認する。'));
+    await tapShown(tester, inside('after-note-$tag', '通知の実機接続は承認後に確認する。'));
     expect(inside('detail-dependents', 'サンプルの検索を確認する。'), findsOneWidget);
     expect(find.byKey(Key('after-note-$openTag')), findsNothing);
     expect(tester.takeException(), isNull);

@@ -310,10 +310,10 @@ void main() {
     await openPage(tester, 'search');
     await tester.enterText(
       find.byKey(const Key('search-query')),
-      'Discord実機接続',
+      '通知の実機接続',
     );
     await tester.pumpAndSettle();
-    await openRecordRow(tester, 'Discord実機接続');
+    await openRecordRow(tester, '通知の実機接続');
     // 一覧の項目は、まだ別のときの記録のまま（同期の途中など）。いまの中身へは、リンクで移る。
     await tapKey(tester, 'record-item');
     expect(find.byKey(const Key('detail-notes')), findsOneWidget);
