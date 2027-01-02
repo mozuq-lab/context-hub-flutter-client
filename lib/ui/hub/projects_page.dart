@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/repository.dart';
 import '../../core/today_view.dart';
+import '../../core/work_history.dart';
 import '../dialogs/pin_order_dialog.dart';
 import '../dialogs/project_create_dialog.dart';
 import '../look/buttons.dart';
@@ -23,7 +24,7 @@ import 'screen_head.dart';
 
 /// 「プロジェクト」の画面。すべてのプロジェクトの一覧と、期間のある目標。
 ///
-/// 1件には、名前と最後に動いた日、いちばん新しく書いてあること（「今日」の「続きから」と同じ選び方）、次の一手の件数を出す。
+/// 1件には、名前と最後に動いた日、いちばん新しく書いてあること、開いた先と同じ数え方の件数を出す。
 /// 並びは、領域を付けていれば本人の語彙の順に領域ごと（本体のHOMEと同じ）、付けていなければ、ピン留め・進行中・止まっているもの・
 /// 休んでいるもの。統合済みは最後に畳む（統合の取り消しは、それぞれの画面から）。
 extension HubProjects on HubViewState {
@@ -87,22 +88,25 @@ extension HubProjects on HubViewState {
         ],
         merged = repo.projects.values.where((p) => p.merged).toList(),
         pending = repo.pendingProjectCreations,
-        // 件数と行の両方に使うので、1回だけ求める。統合済みのプロジェクトは変化の印を出さないので、件数にも数えない。
-        changes = {
-          for (final p in listed) p.id: c.changesSince(p),
-        },
-        changed = changes.values.where((v) => v?.isEmpty == false).length,
-        memos = latestMemos(repo, listed),
-        next = nextListOf(repo, now: now, picked: c.today.keys),
-            // 開いた画面の「次の一手」に並ぶ行。件数は、その見出しと同じ数え方にする。
-            rows =
-            <String, List<NextRow>>{},
-        candidates = <String, int>{};
-    for (final row in next.inHand) {
-      if (!nextLeaving(row)) (rows[row.scope] ??= []).add(row);
-    }
-    for (final row in next.candidates) {
-      candidates.update(row.scope, (n) => n + 1, ifAbsent: () => 1);
+        memos = latestMemos(repo, listed);
+    // 同期途中も旧項目の件数や変化の印には戻さない。一覧全体で一度だけ分類する。
+    final switching = c.workSwitching;
+    final screen = switching ? c.work.view.screen : null;
+    final work = screen == null ? null : WorkHistoryIndex(screen);
+    final changes = {
+      if (!switching)
+        for (final p in listed) p.id: c.changesSince(p),
+    };
+    final changed = changes.values.where((v) => v?.isEmpty == false).length;
+    final rows = <String, List<NextRow>>{}, candidates = <String, int>{};
+    if (!switching) {
+      final next = nextListOf(repo, now: now, picked: c.today.keys);
+      for (final row in next.inHand) {
+        if (!nextLeaving(row)) (rows[row.scope] ??= []).add(row);
+      }
+      for (final row in next.candidates) {
+        candidates.update(row.scope, (n) => n + 1, ifAbsent: () => 1);
+      }
     }
 
     /// 見出しと、その下に並べるプロジェクト。進行中のものは3行で、休んでいるものと終わったものは1行で出す。
@@ -121,6 +125,7 @@ extension HubProjects on HubViewState {
                       frame,
                       now: now,
                       said: continueRowOf(repo, p, now: now, memo: memos[p.id]),
+                      work: work,
                       next: rows[p.id] ?? const [],
                       candidates: candidates[p.id] ?? 0,
                       changes: changes[p.id],
@@ -329,14 +334,20 @@ extension HubProjects on HubViewState {
     return left == 0 ? null : 'コミット履歴の下書き $left件';
   }
 
-  /// 次の一手（[rows]）の、いちばん近い期日。目安の日を過ぎただけのものは、急がないので出さない。
-  ({String text, bool late})? _nearestDue(List<NextRow> rows, String today) {
-    final dated = [
-      for (final row in rows)
-        if (row.due case final due?
-            when due.compareTo(today) >= 0 || nextLate(row, today))
-          due,
-    ];
+  /// 本人の一覧では未完了のやることと検討中の問いから、従来画面では次の一手から、いちばん近い期日を選ぶ。
+  ({String text, bool late})? _nearestDue(
+    List<NextRow> rows,
+    String today, {
+    List<String>? workDates,
+  }) {
+    final dated =
+        workDates ??
+        [
+          for (final row in rows)
+            if (row.due case final due?
+                when due.compareTo(today) >= 0 || nextLate(row, today))
+              due,
+        ];
     if (dated.isEmpty) return null;
     final due = dated.reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
     return (
@@ -351,6 +362,7 @@ extension HubProjects on HubViewState {
     ColumnFrame frame, {
     required DateTime now,
     required ContinueRow said,
+    required WorkHistoryIndex? work,
     required List<NextRow> next,
     required int candidates,
     required ProjectChanges? changes,
@@ -366,9 +378,17 @@ extension HubProjects on HubViewState {
           ContinueKind.record => 'AIの作業の記録',
           _ => null,
         },
+        tasks = work?.openItems(project.id, 'task') ?? const [],
+        questions = work?.openItems(project.id, 'question') ?? const [],
         counts = [
           if (!project.active)
             project.lifecycleLabel
+          else if (work != null) ...[
+            'やること ${tasks.length}件',
+            '検討中 ${questions.length}件',
+            '決めたこと ${work.active(project.id).length}件',
+          ] else if (c.workSwitching)
+            '一覧を確認中'
           else if (next.isNotEmpty)
             '次の一手 ${next.length}件'
           else
@@ -377,7 +397,16 @@ extension HubProjects on HubViewState {
             '候補 $candidates件',
           ?_draftWords(project),
         ].join('・'),
-        due = _nearestDue(next, hubToday(now)),
+        due = _nearestDue(
+          next,
+          hubToday(now),
+          workDates: work == null
+              ? null
+              : [
+                  for (final item in tasks.followedBy(questions))
+                    if (item['due'] case final String day) day,
+                ],
+        ),
         change = _changeWords(changes);
     return DecoratedBox(
       decoration: BoxDecoration(

@@ -61,12 +61,14 @@ extension HubProjectActions on HubViewState {
         vault = c.location?.identity;
     final features = repo.intakeFeatures;
     // 休止・完了にするときに行き先を選べる、残っている次の一手・未解決。ほかの依頼が反映待ちの項目は数だけ示す。
-    final open = [
-      for (final i in project.nowItems)
-        if (!i.resolved &&
-            (i.section == 'next' || i.section == 'open') &&
-            !repo.takenOver(i.inputId, i.text))
-          i,
+    // 切り替え後はプロジェクトの状態だけを変える。項目の完了や移動は本人の一覧で行う。
+    final open = <NowItemRef>[
+      if (!c.workSwitching)
+        for (final i in project.nowItems)
+          if (!i.resolved &&
+              (i.section == 'next' || i.section == 'open') &&
+              !repo.takenOver(i.inputId, i.text))
+            i,
     ];
     // ほかの依頼が反映待ちの項目と、新しいプロジェクトへ引き継ぐ依頼をした行は、完了・移す依頼が断られるため選ばせない。
     bool waiting(NowItemRef i) =>

@@ -86,8 +86,10 @@ extension HubMilestones on HubViewState {
             requestId: requested,
           );
     if (ahead.isEmpty) return waiting;
-    final summary = repo.milestoneSummaryOf(project.id, today)!,
-        note = _milestoneNote(summary),
+    // 旧項目から求めた残りの件数は、切り替え後のやることと一致しない。
+    final note = c.workSwitching
+            ? null
+            : _milestoneNote(repo.milestoneSummaryOf(project.id, today)!),
         edit = canEditMilestones(project, editable: editable)
             ? () => editMilestones(project)
             : null;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/concern_dialog.dart';
@@ -146,7 +147,8 @@ extension HubProjectAbout on HubViewState {
                 'goal-add',
                 '目標を置いて、このプロジェクトを結ぶ',
                 ruled: true,
-                goalsEditable &&
+                (!c.workSwitching || c.workActive) &&
+                        goalsEditable &&
                         !busy &&
                         (repo.goals?.goals.length ?? 0) <
                             features.goalLimits!.max
@@ -237,7 +239,7 @@ extension HubProjectAbout on HubViewState {
           if (project.notes.trim().isNotEmpty) _notes(project),
         ]),
         // 手で書いた統合先が見つからない・循環している定義は、直すまで統合を依頼できない（本体が断る）。
-        if (!merged && project.mergedInto == null)
+        if (!c.workSwitching && !merged && project.mergedInto == null)
           _group(null, [
             _line(
               'merge',

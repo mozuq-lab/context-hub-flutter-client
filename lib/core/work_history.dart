@@ -94,10 +94,30 @@ class WorkHistoryIndex {
     return d['decided_on'] ?? '';
   }
 
-  List<WorkRow> active(String? projectId) => [
-    for (final id in screen['summary']['decision_ids'])
-      if (decisions[id]?['project_id'] == projectId) decisions[id]!,
-  ];
+  // プロジェクト一覧でも詳細でも同じ行を数える。一式をプロジェクトごとに読み直さず、
+  // 進行中の項目は表示順、決定は本体が示した有効なIDの順を保つ。
+  late final _open = () {
+    final groups = <(String?, String), List<WorkRow>>{};
+    for (final item in _rows('items')) {
+      if (item['state'] != 'open') continue;
+      final key = (item['project_id'] as String?, item['kind'] as String);
+      (groups[key] ??= []).add(item);
+    }
+    return groups;
+  }();
+  List<WorkRow> openItems(String? projectId, String kind) =>
+      _open[(projectId, kind)] ?? const [];
+
+  late final _active = () {
+    final groups = <String?, List<WorkRow>>{};
+    for (final id in screen['summary']['decision_ids']) {
+      final decision = decisions[id]!;
+      (groups[decision['project_id']] ??= []).add(decision);
+    }
+    return groups;
+  }();
+  List<WorkRow> active(String? projectId) => _active[projectId] ?? const [];
+
   bool reviewDue(WorkRow d) =>
       (screen['summary']['review']['decisions'] as List).contains(
         d['decision_id'],

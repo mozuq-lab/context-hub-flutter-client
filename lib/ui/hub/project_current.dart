@@ -12,6 +12,7 @@ import '../look/phrase_text.dart';
 import '../look/selectable_phrase.dart';
 import '../send_written.dart';
 import '../undo.dart';
+import '../waiting_line.dart';
 import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -78,18 +79,9 @@ extension HubProjectCurrent on HubViewState {
     List<NextRow> readings,
   ) {
     final look = HubLook.of(context),
-        pending = repo.pendingCurrentOf(project.id),
         own = project.ownCurrent,
-            // 項目一覧だけが届いていない間は、NOWに載っている自分の文をそのまま出す。
-            written =
-            own?.lines ??
-            [
-              for (final e in project.sections['current']!)
-                if (e.own) e.text,
-            ],
-        sent = pending != null && pending.lines.isNotEmpty,
-        lines = sent ? pending.lines : written,
-        mine = lines.isNotEmpty,
+        current = projectCurrentDisplay(c, project),
+        mine = current.lines.isNotEmpty,
         older = currentRows(project),
         draft = draftRows(project),
         // メモからの下書きは、作業の記録のまとめより新しいときだけ、本体が載せる。
@@ -98,7 +90,6 @@ extension HubProjectCurrent on HubViewState {
             : older,
         folded = [if (mine || draft.isNotEmpty) ...older, ...readings],
         evidence = project.lastEvidenceAt,
-        vault = c.location?.identity,
         writes = repo.intakeFeatures.projectCurrent && !project.merged;
     final edit = !writes
         ? null
@@ -110,7 +101,7 @@ extension HubProjectCurrent on HubViewState {
                 : rows.isNotEmpty
                 ? '書き直す（自分の言葉で、現在地を書く）'
                 : null,
-            onPressed: busy || c.composing || pending != null
+            onPressed: busy || c.composing || current.waiting != null
                 ? null
                 : () => editProjectCurrent(context, c, project),
           );
@@ -119,7 +110,7 @@ extension HubProjectCurrent on HubViewState {
         HubSection(
           '現在地',
           key: const Key('project-current'),
-          note: sent
+          note: current.sent
               ? '自分で書いた・反映待ち'
               : mine
               ? [
@@ -141,39 +132,17 @@ extension HubProjectCurrent on HubViewState {
       if (mine)
         nextInset(
           Padding(
-            key: Key(sent ? 'own-current-pending' : 'own-current'),
+            key: Key(current.sent ? 'own-current-pending' : 'own-current'),
             padding: const EdgeInsets.only(top: 4),
             child: SelectablePhrase(
-              lines.join('\n'),
+              current.lines.join('\n'),
               style: look.ownStyle(look.touch ? 19 : 20).copyWith(height: 1.6),
             ),
           ),
         ),
-      if (pending != null)
+      if (current.waiting case final waiting?)
         nextInset(
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: waitingLine(
-              [
-                if (!sent) own == null ? 'AIのまとめを下げる依頼は、' : '現在地を下げる依頼は、',
-                repo.requestReceived(pending.requestId)
-                    ? 'Mac miniが受け取りました。次の反映で、一覧に載ります。'
-                    : 'まだ反映されていません。',
-              ].join(),
-              key: const Key('project-current-requested'),
-              requestId: pending.requestId,
-              // 書いた文ごと消えるので、次に開いたときに戻す。
-              // 「今のままでよい」で送り直しただけの文は、書きかけにしない。
-              undone: !sent
-                  ? null
-                  : listEquals(pending.lines, own?.lines)
-                  ? () => null
-                  : () => keepUndone(c, vault, projectCurrentName(project.id), (
-                      lines: pending.lines,
-                      seen: own?.id,
-                    )),
-            ),
-          ),
+          Padding(padding: const EdgeInsets.only(top: 4), child: waiting),
         ),
       if (mine && draft.isNotEmpty) ...[
         nextInset(
@@ -360,6 +329,49 @@ extension HubProjectCurrent on HubViewState {
       ],
     );
   }
+}
+
+/// 本人が最後に送った文を優先し、項目一覧だけが未着ならNOWの本人の文を使う。
+/// 現在地を下げる依頼では、反映されるまで前の文と依頼の状態を一緒に示す。
+({List<String> lines, bool sent, Widget? waiting}) projectCurrentDisplay(
+  HubController c,
+  HubProject project,
+) {
+  final repo = c.repository!,
+      pending = repo.pendingCurrentOf(project.id),
+      own = project.ownCurrent,
+      sent = pending != null && pending.lines.isNotEmpty,
+      lines = sent
+          ? pending.lines
+          : own?.lines ??
+                [
+                  for (final e in project.sections['current']!)
+                    if (e.own) e.text,
+                ];
+  if (pending == null) return (lines: lines, sent: false, waiting: null);
+  final vault = c.location?.identity;
+  final waiting = WaitingLine(
+    [
+      if (!sent) own == null ? 'AIのまとめを下げる依頼は、' : '現在地を下げる依頼は、',
+      repo.requestReceived(pending.requestId)
+          ? 'Mac miniが受け取りました。次の反映で、一覧に載ります。'
+          : 'まだ反映されていません。',
+    ].join(),
+    key: const Key('project-current-requested'),
+    controller: c,
+    requestId: c.workSwitching && !c.workActive ? null : pending.requestId,
+    // 書いた文ごと消えるので、次に開いたときに戻す。
+    // 「今のままでよい」で送り直しただけの文は、書きかけにしない。
+    undone: !sent
+        ? null
+        : listEquals(pending.lines, own?.lines)
+        ? () => null
+        : () => keepUndone(c, vault, projectCurrentName(project.id), (
+            lines: pending.lines,
+            seen: own?.id,
+          )),
+  );
+  return (lines: lines, sent: sent, waiting: waiting);
 }
 
 /// 書き直しを促すときの、現在地を書いた後の記録の数。促さないならnull。

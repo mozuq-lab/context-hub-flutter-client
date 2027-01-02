@@ -34,17 +34,17 @@ extension HubProjectPane on HubViewState {
 
   List<Widget> projectAside(
     HubProject project,
-    NextView view, {
+    NextView? view, {
     required bool editable,
   }) => [
-    ?_candidates(project, view),
+    if (view != null) ?_candidates(project, view),
     _recent(project),
     ?metricsPart(project, editable: editable),
     ?_policies(project),
     ?_references(project),
     ?excerptsPart(project),
     ?_backlinks(project),
-    ?flowFold(project.id),
+    if (view != null) ?flowFold(project.id),
   ];
 
   // ---- 並べ方 ----
