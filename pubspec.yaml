@@ -1,7 +1,7 @@
 name: context_hub_client
 description: "ContextHubのMac・Android用Markdownクライアント"
 publish_to: 'none'
-version: 0.15.0+15
+version: 0.15.1+16
 
 environment:
   sdk: ^3.13.7
