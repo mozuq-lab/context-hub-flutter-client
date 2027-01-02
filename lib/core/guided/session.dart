@@ -316,8 +316,8 @@ class GuidedSession {
   /// 本人の一言（任意）。
   final String seed;
 
-  /// AIへ送るVaultの資料。始めたときに決め、途中で読み直さない。
-  final String context;
+  /// AIへ送るVaultの資料。更新されていたら本人が確認した後だけ差し替える。
+  String context;
 
   /// 資料の範囲（project・vault・none）。メモのmetaに残す。
   final String contextLabel;

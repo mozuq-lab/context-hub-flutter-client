@@ -64,11 +64,8 @@ extension _GuidedSetup on GuidedForm {
     return _material!;
   }
 
-  bool _sameMaterial(GuidedContext a, GuidedContext b) {
-    String words(GuidedContext it) =>
-        it.text.replaceFirst(RegExp('^出力時点: .*\$', multiLine: true), '');
-    return a.label == b.label && a.reason == b.reason && words(a) == words(b);
-  }
+  bool _sameMaterial(GuidedContext a, GuidedContext b) =>
+      a.label == b.label && a.reason == b.reason && a.matches(b.text);
 
   /// 表示した資料が、いまの読み込みの結果から作ったものか。
   bool _materialShown(String? id) =>
@@ -250,7 +247,11 @@ extension _GuidedSetup on GuidedForm {
                   _preview = true;
                   _failure = null;
                 }),
-                note: id == null
+                note: hub.workSwitching
+                    ? (id == null
+                          ? '共通方針・進行中のプロジェクトの名前（最大$guidedContextChars字）。'
+                          : '方針・本人が書いた「現在地」と「どうなったら終わりか」・本人の一覧から渡せる項目（最大$guidedContextChars字）。')
+                    : id == null
                     ? '共通方針・進行中のプロジェクトの名前・最近のメモ5件（最大$guidedContextChars字）。選択肢が具体的になります。'
                     : 'このプロジェクトの名前・方針・現在地・次の一手・まだ決めていないこと・やることの候補・関連するメモ（読み取り前・読み取り失敗を含む）（最大$guidedContextChars字）。選択肢が具体的になります。',
               ),
