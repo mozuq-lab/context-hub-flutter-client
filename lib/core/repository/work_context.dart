@@ -125,7 +125,7 @@ extension HubRepositoryWorkContext on HubRepository {
     // 旧まとめからは本人が直接書いた欄だけを残す。
     final own = project.ownCurrent?.lines ?? const <String>[];
     for (final (title, lines) in [
-      ('望む結果', project.outcomeLines),
+      ('どうなったら終わりか', project.outcomeLines),
       ('現在地', own),
     ]) {
       if (lines.isNotEmpty) {
