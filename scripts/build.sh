@@ -33,7 +33,7 @@ fi
 mkdir -p artifacts
 if [[ "$target" == all || "$target" == android ]]; then
   mkdir -p .local-signing
-  if [[ ! -f .local-signing/context-hub-test.jks ]]; then
+  if [[ -z "${CONTEXT_HUB_ANDROID_KEYSTORE:-}" && ! -f .local-signing/context-hub-test.jks ]]; then
     "${JAVA_HOME:+$JAVA_HOME/bin/}keytool" -genkeypair -noprompt -keystore .local-signing/context-hub-test.jks \
       -storepass android -keypass android -alias context-hub-local -keyalg RSA -keysize 3072 \
       -validity 3650 -dname 'CN=ContextHub Local Test' >/dev/null

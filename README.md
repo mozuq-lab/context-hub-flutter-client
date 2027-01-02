@@ -272,7 +272,9 @@ MACOS_SIGN_IDENTITY='署名証明書のhash' make macos-signed
 
 ### Androidの署名鍵について
 
-Androidのビルドでは、このclone（取得したフォルダー）専用の検証用の鍵を `.local-signing/` に作ります。同じアプリを上書き更新し続けるには、この鍵を残しておいてください。鍵を作り直すと、インストール済みのアプリを上書きできなくなります。この鍵は公開配布用ではなく、Gitにも含めません。
+手元の `make android` では、このclone（取得したフォルダー）専用の検証用の鍵を `.local-signing/` に作ります。同じアプリを上書き更新し続けるには、この鍵を残しておいてください。鍵を作り直すと、インストール済みのアプリを上書きできなくなります。この鍵は公開配布用ではなく、Gitにも含めません。
+
+公開版はv0.15.0から同じ署名鍵を使います。v0.14.0以前や検証用APKの一時鍵とは署名が違うため、そのまま上書きできません。**更新できない場合はアプリを削除・初期化せず、更新を中止してください。** 「送ったものの一覧」で全件の反映を確認し、未送信のメモ、書きかけ、端末だけの今日の選択や設定を別に保全してください。Vaultのバックアップだけでは端末内の記録を復元できません。確認には既存版を入れていない端末かエミュレーターを使います。
 
 Playストアでの配布には対応していません。Macの公証は、下の「[リリースの自動公開](#リリースの自動公開)」でAppleの署名用のSecretsを登録した場合だけ行います。
 
@@ -284,13 +286,16 @@ GitHub Actionsの「リリース」（`.github/workflows/release.yml`）が、An
 2. その変更を `main` へ反映すると、検証（`scripts/verify.sh`）とビルドの後に、タグ `v0.3.1` を付けたReleaseを公開します。`+` の前に `-beta.1` のような印を付けた版は「pre-release」として公開します。
 3. 同じタグがすでにある場合は公開しません。公開済みの版を作り直すには、versionを上げてください。途中で失敗してタグができなかった場合は、下の「Run workflow」か、失敗した実行の「Re-run failed jobs」で同じversionのまま公開し直せます。
 
-GitHubの「Actions」→「リリース」→「Run workflow」からも実行できます。「Releaseとして公開する」を外すと、公開せずにビルドだけを行い、成果物はその実行の画面から7日間ダウンロードできます（Secretsの確認に使えます）。`android/`・`macos/`・`scripts/build.sh` などを変えるpull requestでも、両OSのビルドが通るかだけを確かめます（Secretsは使いません）。
+手動で署名を確認するには「Actions」→「リリース」→「Run workflow」で、`main` または `codex/release-0.15.0` のように版が一致する候補ブランチを選びます。「Releaseとして公開する」を外したまま実行します（既定はオフ）。公開は `main` で明示した場合だけです。古いブランチには以前の設定が残り得るため、対象コミットと公開の指定を毎回確かめます。
+
+- 署名の確認に使う実行では、準備のログで `publish=false` と `sign=true` を確かめます。Androidの署名とMacのビルドを確認し、公開がスキップされたことを確認します。実行画面の成果物は7日間、リポジトリを閲覧できるGitHub利用者がダウンロードできます。
+- PRでは公開用のSecretsを使いません。Androidの一時鍵はその実行の検証専用です。署名の継続性や上書き更新の判断には使えません。
 
 Mac版は、GitHubのIntelのMacの環境でApple Silicon用にビルドし、Apple Silicon用のコードが入っていることを公開の前に確かめます。Apple Siliconの環境は混雑していて、ビルドが始まらずに取り消されることが多いためです。
 
-署名には、リポジトリの「Settings」→「Secrets and variables」→「Actions」に登録したSecretsを使います。登録がなくても公開はできますが、次の制限があります。
+署名には、リポジトリの「Settings」→「Secrets and variables」→「Actions」に登録したSecretsを使います。AndroidとMacで扱いが異なります。
 
-- **Android**: Secretsがなければ、実行のたびに一時的な鍵で署名します。前の版に上書きインストールできないため、更新のたびにアンインストールが必要です。
+- **Android**: 公開時と手動実行には下の4項目がすべて必要です。読み込みや署名に失敗したとき、APKの署名証明書が固定した公開証明書と違うときは停止します。
 - **Mac**: Secretsがなければad-hoc署名で、Appleの公証もありません。ダウンロードしたアプリは初回にmacOSに止められ、「システム設定」→「プライバシーとセキュリティ」の「このまま開く」で開く必要があります。
 
 | Secret | 内容 |
@@ -305,18 +310,16 @@ Mac版は、GitHubのIntelのMacの環境でApple Silicon用にビルドし、Ap
 | `APPLE_APP_SPECIFIC_PASSWORD` | [Apple Accountのページ](https://account.apple.com/)で作ったApp用パスワード |
 | `APPLE_TEAM_ID` | Apple DeveloperのTeam ID（10文字） |
 
-Androidの4つは、どれか1つでも登録したら全部が必要です。Macの5つも同じです。
+### Androidの署名を維持する
 
-Androidは、手元の `make android` で入れたアプリを上書き更新し続けたい場合、手元の `.local-signing/context-hub-test.jks` をそのまま使えます。このときのパスワードは `android`、別名は `context-hub-local`、鍵のパスワードは `android` です。このパスワードは公開されているため、鍵ファイル自体を他人に渡さないでください。新しい鍵を作る場合は、すでに入れたアプリにはその鍵の版を上書きできません。
+- 公開用キーストアをGitの外に保管し、暗号化した予備とパスワードを分けて管理します。手元の検証鍵を公開用に登録しないでください。Base64の文字列にも秘密鍵が含まれます。PRやログには貼りません。
+- 更新時は `apksigner verify --print-certs` で確認したAPKの署名証明書のSHA-256を、`.github/workflows/release.yml` の `ANDROID_CERTIFICATE_SHA256` と照合します。公開直前には、ダウンロードしたAPK自体のSHA-256をビルド時と照合します。
+- 署名が一致しないときは公開を止め、従来の鍵・別名・Secretsへの登録内容を確認します。エラーを消すためだけに照合先を書き換えたり、以前のワークフローを再実行したりしないでください。
+- 署名用のSecretsを使う前にワークフローとビルド処理の変更をレビューしてください。ブランチの判定はこのワークフロー内の制限です。リポジトリの書き込み権限も必要な範囲に絞ります。
 
-```sh
-# 鍵ファイルをbase64にしてクリップボードへ（Mac）
-base64 -i .local-signing/context-hub-test.jks | pbcopy
-# GitHub CLIで登録する場合
-base64 -i .local-signing/context-hub-test.jks | gh secret set ANDROID_KEYSTORE_BASE64
-```
+### Macの署名を設定する
 
-Macの証明書は、Apple Developer Program（有料）で作った「Developer ID Application」証明書を、キーチェーンアクセスで秘密鍵ごと .p12 として書き出し、同じように `base64 -i 証明書.p12 | pbcopy` で登録します。
+Macの署名と公証を有効にする場合は上の5項目をすべて登録します。Macの証明書は、Apple Developer Program（有料）で作った「Developer ID Application」証明書を、キーチェーンアクセスで秘密鍵ごと .p12 として書き出し、`base64 -i 証明書.p12 | pbcopy` で登録します。
 
 ## もっと詳しく
 
