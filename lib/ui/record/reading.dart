@@ -7,7 +7,10 @@ extension _RecordReading on _RecordDetailState {
     if (!memoLike || root.pending || hidden) return null;
     final latest = chain?.last ?? root,
         failed = _skip(latest.sourceId) ?? _failure(latest.sourceId),
-        items = repo.itemsFromInput(inputId);
+        // 旧項目の解決は新しい決定を意味しない。切り替え後の項目と判断は本人の一覧で確認する。
+        items = c.workSwitching
+            ? const <({String scope, NowItemRef item})>[]
+            : repo.itemsFromInput(inputId);
     if (failed == null && latest.status != 'waiting' && items.isEmpty) {
       return null;
     }
@@ -57,10 +60,7 @@ extension _RecordReading on _RecordDetailState {
     if (!skip) return link;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        link,
-        say('自動読み取りから外しても、「AIに聞く」や「今週の気づき」には引き続き使われます。'),
-      ],
+      children: [link, say('自動読み取りから外しても、「AIに聞く」や「今週の気づき」には引き続き使われます。')],
     );
   }
 

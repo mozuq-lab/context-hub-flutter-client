@@ -80,12 +80,15 @@ extension HubNextPane on HubViewState {
     final project = openProject, id = nextPicked;
     if (id == null) return null;
     if (recordPaneName(id)) return recordDetail(id, close: close);
+    // 切り替え前に開いた決定や項目は、右の欄や下から出る面にも復元しない。
+    if (project != null && id == aboutId(project)) {
+      return aboutProject(project, close: close);
+    }
+    if (project != null && c.workSwitching) return null;
     if (id.startsWith('someday:')) return somedayDetail(id, close: close);
     if (id.startsWith('intake:')) return intakeDetail(id, close: close);
     if (project == null) return null;
-    return id == aboutId(project)
-        ? aboutProject(project, close: close)
-        : decisionDetail(project, id, close: close);
+    return decisionDetail(project, id, close: close);
   }
 
   /// 開いているもの[id]の、行の名前。
@@ -125,7 +128,7 @@ extension HubNextPane on HubViewState {
   /// 足したばかりの行を開いたまま反映されると、行の名前が変わるので、載った項目の行に選び直す。
   NextRow? nextPickedRow([NextList? list]) {
     final id = nextPicked;
-    if (id == null) return null;
+    if (id == null || (c.workSwitching && openProject != null)) return null;
     if (nextAnywhere) list = null;
     // 行の名前は、置き場で始まる（`nextItemId`）。
     final of = nextAnywhere ? repo.projects[id.split(':').first] : openProject,

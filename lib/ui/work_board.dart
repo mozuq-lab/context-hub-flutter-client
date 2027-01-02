@@ -3,17 +3,22 @@ import 'package:flutter/material.dart';
 import '../app/controller.dart';
 import '../core/models.dart';
 import '../core/repository.dart';
+import '../core/work_history.dart';
 import '../core/work_sync.dart';
 import 'dialogs/project_current_dialog.dart';
+import 'hub/project_current.dart' show projectCurrentDisplay;
 import 'notice.dart';
 import 'work_items.dart';
 import 'work_decisions.dart';
 import 'work_support.dart';
 
-/// 比較用の一覧では本人の項目だけを数え、提案と下書きは開いたときに読む。
+/// 本人の一覧とプロジェクトの詳細で、同じ項目・決定・履歴と操作を使う。
 class WorkBoard extends StatefulWidget {
-  const WorkBoard(this.controller, {super.key});
+  const WorkBoard(this.controller, {this.projectId, super.key});
   final HubController controller;
+
+  /// 詳細では表示先を固定する。一覧でだけ今日・各プロジェクト・未所属を切り替える。
+  final String? projectId;
   @override
   State<WorkBoard> createState() => _BoardState();
 }
@@ -24,13 +29,14 @@ class _BoardState extends State<WorkBoard> {
   WorkRow get view => screen['view'];
   WorkRow get summary => screen['summary'];
   List<WorkRow> rows(String key) => (view[key] as List).cast<WorkRow>();
-  late String? project = (view['project_ids'] as List).firstOrNull;
+  late String? selected = (view['project_ids'] as List).firstOrNull;
+  String? get project => widget.projectId ?? selected;
   bool today = false;
   String pastQuery = '';
   final expanded = <String>{};
 
   void choose(String? id, {bool day = false}) => setState(() {
-    project = id;
+    selected = id;
     today = day;
     expanded.clear();
     pastQuery = '';
@@ -152,8 +158,16 @@ class _BoardState extends State<WorkBoard> {
     );
   }
 
+  bool get editingCurrentBlocked =>
+      (c.workSwitching && !c.workActive) ||
+      c.work.view.updating ||
+      c.loading ||
+      c.saving ||
+      c.composing ||
+      c.captureWarning != null;
+
   Widget current(HubProject p) {
-    final own = p.ownCurrent, pending = c.repository!.pendingCurrentOf(p.id);
+    final own = p.ownCurrent, current = projectCurrentDisplay(c, p);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -165,23 +179,24 @@ class _BoardState extends State<WorkBoard> {
               spacing: 12,
               children: [
                 Text('現在地', style: Theme.of(context).textTheme.titleMedium),
-                if (pending != null)
+                if (current.waiting != null)
                   const Text('反映待ち')
                 else if (own != null)
                   Text('本人が記入・${hubToday(own.writtenAt)}'),
                 if (!p.merged && c.repository!.intakeFeatures.projectCurrent)
                   TextButton(
-                    onPressed: pending != null || c.work.view.updating
+                    onPressed: current.waiting != null || editingCurrentBlocked
                         ? null
                         : () => editProjectCurrent(context, c, p),
                     child: const Text('編集'),
                   ),
               ],
             ),
-            if (own == null)
+            if (current.lines.isEmpty)
               const Text('まだ記入していません')
             else
-              SelectableText(own.lines.join('\n')),
+              SelectableText(current.lines.join('\n')),
+            ?current.waiting,
           ],
         ),
       ),
@@ -280,7 +295,7 @@ class _BoardState extends State<WorkBoard> {
               ],
               if (!p.merged && c.repository!.intakeFeatures.projectCurrent)
                 TextButton(
-                  onPressed: c.work.view.updating
+                  onPressed: editingCurrentBlocked
                       ? null
                       : () => editProjectCurrent(
                           context,
@@ -326,10 +341,10 @@ class _BoardState extends State<WorkBoard> {
           ),
         ),
         WorkHistory(key: ValueKey(project), controller: c, projectId: project),
-        if (p != null)
+        if (p != null && widget.projectId == null)
           TextButton(
             onPressed: () => leave('project:${p.id}'),
-            child: const Text('従来の画面で目標・節目・懸念を見る'),
+            child: const Text('プロジェクトの詳細を見る'),
           ),
       ],
     );
@@ -337,9 +352,10 @@ class _BoardState extends State<WorkBoard> {
 
   Widget projectBody() {
     final p = c.repository?.projects[project];
-    final all = rows('items').where((r) => r['project_id'] == project);
+    final index = WorkHistoryIndex(screen);
     final review = summary['review']['items'] as List;
-    final held = all.where((r) => r['state'] == 'held');
+    final held = rows('items')
+        .where((r) => r['project_id'] == project && r['state'] == 'held');
     final main = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -350,9 +366,7 @@ class _BoardState extends State<WorkBoard> {
         ])
           section(
             name,
-            all
-                .where((r) => r['state'] == 'open' && r['kind'] == kind)
-                .toList(),
+            index.openItems(project, kind),
             item,
             add: add,
             action: c.work.view.can('create')
@@ -479,6 +493,7 @@ class _BoardState extends State<WorkBoard> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.projectId != null) return projectBody();
     final ids = <String>{
       ...List<String>.from(view['project_ids']),
       for (final key in [

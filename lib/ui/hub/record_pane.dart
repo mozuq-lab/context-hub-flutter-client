@@ -59,7 +59,8 @@ extension HubRecordPane on HubViewState {
             ? repo.records[id.substring(_kept.length)]
             : null);
     if (record != null) return memoDetail(id, record, close: close);
-    if (e == null) return null;
+    // プロジェクトでは、旧版の完了や締めの記録を開いたまま切り替わっても、従来の操作を残さない。
+    if (e == null || (openProject != null && c.workSwitching)) return null;
     if (e.done case final done?) return _doneDetail(id, done, close: close);
     if (e.round case final round?) return _roundDetail(id, round, close: close);
     return e.kind == RecordKind.close ? _closeDetail(e, close: close) : null;
