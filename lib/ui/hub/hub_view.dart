@@ -341,7 +341,7 @@ class HubViewState extends State<HubView> {
   int weekTurn = 0;
 
   /// 数えておいた、この7日間の動き（数えたときの記録と日付を添える）。
-  ((HubRepository, String), WeekView)? weekSeen;
+  ((RecordBook, String), WeekView)? weekSeen;
 
   /// 1行で足す欄（文は、画面の外で持つ[HubSession.quickAdd]。「今日」と「次の一手」で同じ書きかけを使い、プロジェクトの画面では、
   /// プロジェクトごとに分ける）。

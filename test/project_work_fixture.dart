@@ -12,13 +12,18 @@ const oldResolution = 'RES-01KB0000000000000000000001';
 
 /// 同じ解決報告が旧版の「片付けたこと」と「決まった問い」に残る。
 /// [completed] なら有効な決定を残し、やることを完了させる。
-Map<String, String> projectWorkFixture({bool completed = false}) {
+Map<String, String> projectWorkFixture({
+  bool completed = false,
+  String question = oldQuestion,
+  SeedKind kind = SeedKind.open,
+  void Function(Map<String, dynamic>)? edit,
+}) {
   const at = '2026-11-02T09:00:00+09:00';
   final seeds = [
     Seed(
-      oldQuestion,
+      question,
       project: 'gallery',
-      kind: SeedKind.open,
+      kind: kind,
       marks: {
         'resolution': {'id': oldResolution, 'at': at},
       },
@@ -57,7 +62,7 @@ Map<String, String> projectWorkFixture({bool completed = false}) {
   final plain = {
     'resolution_id': oldResolution,
     'item_key': key,
-    'question': oldQuestion,
+    'question': question,
     'decided_on': '2026-11-02',
   };
   files[decisionsPath] = jsonEncode({
@@ -93,7 +98,7 @@ Map<String, String> projectWorkFixture({bool completed = false}) {
             'input_id': input,
             'revision': input,
             'start': start,
-            'end': start + oldQuestion.runes.length,
+            'end': start + question.runes.length,
           },
         },
       });
@@ -123,6 +128,7 @@ Map<String, String> projectWorkFixture({bool completed = false}) {
         summary['due'] = [];
         summary['item_ids'].removeAt(0);
       }
+      edit?.call(screen);
     },
   );
   final old = jsonDecode(files[intakeFeaturesPath]!);

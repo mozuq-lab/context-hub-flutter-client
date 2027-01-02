@@ -98,16 +98,6 @@ class _BoardState extends State<WorkBoard> {
     );
   }
 
-  Future<void> open(WorkRow item) => showWorkItem(
-    context,
-    c,
-    item,
-    candidate: false,
-    decide: item['kind'] == 'question' && item['legacy'] != true
-        ? () => showWorkDecision(context, c, item)
-        : null,
-  );
-
   Widget item(WorkRow row, {String? reasons}) {
     final id = row['item_id'];
     final labels = [
@@ -137,7 +127,7 @@ class _BoardState extends State<WorkBoard> {
       ),
       title: Text(row['text']),
       subtitle: labels.isEmpty ? null : Text(labels.join('・')),
-      onTap: () => open(row),
+      onTap: () => showPersonalItem(context, c, row),
     );
   }
 
@@ -354,8 +344,7 @@ class _BoardState extends State<WorkBoard> {
     final p = c.repository?.projects[project];
     final index = WorkHistoryIndex(screen);
     final review = summary['review']['items'] as List;
-    final held = rows('items')
-        .where((r) => r['project_id'] == project && r['state'] == 'held');
+    final held = index.held.where((r) => r['project_id'] == project);
     final main = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

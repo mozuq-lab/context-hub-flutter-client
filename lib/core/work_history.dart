@@ -27,6 +27,7 @@ class WorkEvent {
     this.label,
     this.text,
     this.date, {
+    this.at,
     this.item,
     this.decision,
     this.record,
@@ -34,6 +35,9 @@ class WorkEvent {
   });
   final String id, action, label, text, date;
   final WorkRow? item, decision;
+
+  /// 時刻が分かる操作だけ。旧判断は日付しかない。
+  final DateTime? at;
   final HubRecord? record;
   final bool appended;
 
@@ -96,10 +100,14 @@ class WorkHistoryIndex {
 
   // プロジェクト一覧でも詳細でも同じ行を数える。一式をプロジェクトごとに読み直さず、
   // 進行中の項目は表示順、決定は本体が示した有効なIDの順を保つ。
+  late final open = [
+    for (final item in items.values)
+      if (item['state'] == 'open') item,
+  ];
+  late final held = [for (final id in screen['summary']['held']) items[id]!];
   late final _open = () {
     final groups = <(String?, String), List<WorkRow>>{};
-    for (final item in _rows('items')) {
-      if (item['state'] != 'open') continue;
+    for (final item in open) {
       final key = (item['project_id'] as String?, item['kind'] as String);
       (groups[key] ??= []).add(item);
     }
@@ -108,9 +116,13 @@ class WorkHistoryIndex {
   List<WorkRow> openItems(String? projectId, String kind) =>
       _open[(projectId, kind)] ?? const [];
 
+  // 一式の検査で、結論を持つ有効な決定のIDと並びが一致することを確認済み。
+  late final activeIds = (screen['summary']['decision_ids'] as List)
+      .cast<String>()
+      .toSet();
   late final _active = () {
     final groups = <String?, List<WorkRow>>{};
-    for (final id in screen['summary']['decision_ids']) {
+    for (final id in activeIds) {
       final decision = decisions[id]!;
       (groups[decision['project_id']] ??= []).add(decision);
     }
@@ -132,12 +144,15 @@ class WorkHistoryIndex {
   }
 
   // 旧版の解決と結論は同じ受付の記録。解決IDを照合し、決定・終了それぞれの欄から1行をたどる。
-  Iterable<WorkEvent> _legacy(String? projectId, Set<String> closed) sync* {
+  Iterable<WorkEvent> _legacy(
+    bool Function(WorkRow) includes,
+    Set<String> closed,
+  ) sync* {
     final concluded = <String>{};
     for (final d in _rows('decisions')) {
       if (d['legacy_judgment'] case {'resolution_id': final String id}) {
         concluded.add(id);
-        if (d['project_id'] != projectId) continue;
+        if (!includes(d)) continue;
         final item = items[d['item_id']];
         yield WorkEvent(
           id,
@@ -175,7 +190,7 @@ class WorkHistoryIndex {
           if (action == null) continue;
           if (action == 'close') closed.add(itemId);
           if (action == 'reopen') closed.remove(itemId);
-          if (item['project_id'] != projectId) continue;
+          if (!includes(item)) continue;
           represented.add(id);
           final label = switch (action) {
             'close' => '結論なしで終了',
@@ -184,7 +199,7 @@ class WorkHistoryIndex {
             'skip' => '繰り返しの今回分を見送り',
             _ => field == 'occurrences' ? '繰り返しの今回分を完了' : '作業を完了',
           };
-          final date = displayTime(DateTime.tryParse(at));
+          final time = DateTime.tryParse(at), date = displayTime(time);
           final due = event['due'];
           yield WorkEvent(
             id,
@@ -193,23 +208,26 @@ class WorkHistoryIndex {
             event['text'] ?? item['text'],
             due == null ? date : '$date ・ $dueの回',
             item: item,
+            at: time,
           );
         }
       }
     }
     for (final j in _rows('judgments')) {
-      if (j['project_id'] != projectId ||
+      if (!includes(j) ||
           represented.contains(j['resolution_id']) ||
           concluded.contains(j['resolution_id'])) {
         continue;
       }
       if (j['report'] case final WorkRow report) {
+        final at = DateTime.tryParse(report['created_at']);
         yield WorkEvent(
           j['resolution_id'],
           'report',
           oldReportLabel(report),
           j['question'],
-          displayTime(DateTime.tryParse(report['created_at'])),
+          displayTime(at),
+          at: at,
           decision: j,
         );
         continue;
@@ -225,7 +243,20 @@ class WorkHistoryIndex {
     }
   }
 
-  List<WorkEvent> events(String? projectId, HubRepository? repo) {
+  /// 記録検索では全プロジェクトと未所属をまとめて一度だけたどる。原文は記録側で集める。
+  List<WorkEvent> allEvents() => _events((_) => true);
+
+  List<WorkEvent> events(String? projectId, HubRepository? repo) => _events(
+    (r) => r['project_id'] == projectId,
+    projectId: projectId,
+    repo: repo,
+  );
+
+  List<WorkEvent> _events(
+    bool Function(WorkRow) includes, {
+    String? projectId,
+    HubRepository? repo,
+  }) {
     final entries = <WorkEvent>[];
     final replied = {
       for (final r in _rows('replies'))
@@ -233,7 +264,7 @@ class WorkHistoryIndex {
     };
     // 履歴は新しい順。結論なしで閉じてからの追記は、もう一度閉じた件数に含めない。
     final closed = <String>{}, additions = <int>{};
-    entries.addAll(_legacy(projectId, closed));
+    entries.addAll(_legacy(includes, closed));
     for (final row in _rows('history').reversed) {
       final id = row['item_id'];
       if (id is! String) continue;
@@ -249,7 +280,7 @@ class WorkHistoryIndex {
       final item = items[row['item_id']],
           decision = decisions[row['decision_id']];
       final source = decision ?? item ?? replied[row['candidate_id']];
-      if (source == null || source['project_id'] != projectId) continue;
+      if (source == null || !includes(source)) continue;
       final label = switch (a) {
         'create' => item?['kind'] == 'question' ? '問いを追加' : 'やることを追加',
         'accept' => '提案を採用',
@@ -272,13 +303,15 @@ class WorkHistoryIndex {
         'withdraw' => '決定を撤回',
         _ => '本人の操作',
       };
+      final at = DateTime.parse(row['recorded_at']);
       entries.add(
         WorkEvent(
           '${row['sequence']}',
           a,
           label,
           source['conclusion'] ?? source['text'] ?? source['quote'],
-          displayTime(DateTime.parse(row['recorded_at'])),
+          displayTime(at),
+          at: at,
           appended: appended,
           item: item,
           decision: decision,

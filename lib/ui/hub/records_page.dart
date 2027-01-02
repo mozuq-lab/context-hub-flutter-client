@@ -14,6 +14,7 @@ import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/row.dart' show HubRow;
 import '../look/tap.dart';
+import '../work_decisions.dart';
 import 'columns.dart';
 import 'hub_view.dart';
 import 'next_page.dart';
@@ -40,6 +41,9 @@ extension HubRecords on HubViewState {
     // 同期で消えたプロジェクトで、絞ったままにしない。
     if (find.project != null && !repo.projects.containsKey(find.project)) {
       find = find.put(project: null);
+    }
+    if (!c.workSwitching && find.tab == RecordTab.history) {
+      find = find.put(tab: RecordTab.all);
     }
     final id = nextPicked;
     return columns(
@@ -72,6 +76,7 @@ extension HubRecords on HubViewState {
             ],
           ),
           SizedBox(height: frame.wide ? 24 : 16),
+          if (c.workSwitching && !c.workActive) nextInset(Text(c.workStatus)),
           findArea(frame),
           if (asking case final what?) askPart(what),
           if (find.active) ..._found(frame, view) else ..._all(frame, view),
@@ -129,7 +134,7 @@ extension HubRecords on HubViewState {
 
   /// 条件に当てはまるもの。同じ条件の間は、描き直しても探し直さない。
   List<RecordHit> get _hits {
-    final key = (repo, find);
+    final key = (book, find);
     if (foundFor != key) {
       foundFor = key;
       found = book.search(find);
@@ -309,30 +314,84 @@ extension HubRecords on HubViewState {
   List<Widget> _nowRows(RecordNow now, ColumnFrame frame) {
     final look = HubLook.of(context),
         tokens = HubRepository.searchTokens(find.words),
-        next = listView(now.lists.next, frame),
-        open = listView(now.lists.open, frame);
+        lists = now.lists,
+        next = lists == null ? null : listView(lists.next, frame),
+        open = lists == null ? null : listView(lists.open, frame);
+    Widget personal(NextRow row) {
+      final item = book.workIndex!.items[row.id]!;
+      final note = [
+        if (item['state'] == 'held')
+          item['review_on'] == null ? '保留中' : "保留中・見直す日 ${item['review_on']}"
+        else
+          row.section == 'next' ? 'やること' : '検討中',
+        repo.dayPlaceTitle(row.scope),
+        if (c.work.blocked(item)) '反映待ち',
+      ].join('・');
+      return HubRow(
+        mark: row.section == 'next'
+            ? const RingMark(RingState.own)
+            : const DiamondMark(DiamondState.own),
+        key: ValueKey('record-now-${row.id}'),
+        text: row.text,
+        lines: 3,
+        note: note,
+        semanticLabel: '${row.text}、$note',
+        onTap: () {
+          if (identical(book.workIndex?.items[row.id], item)) {
+            showPersonalItem(context, c, item);
+          }
+        },
+      );
+    }
+
     // 語が短い見出しになければ、もとの文の当たった所を添える。
     List<String> behind(NextRow row) => [
       if (!recordTouches(row.line, tokens))
         'もとの文: ${recordSnippet(row.shown, tokens, max: 60)}',
     ];
     return [
-      ...cutList(
-        'now-next',
-        '見つかった次の一手',
-        now.next,
-        (row, _) => nextRow(row, next, lead: behind(row)),
-        limit: 4,
-        indent: true,
-      ),
-      ...cutList(
-        'now-open',
-        '見つかった、まだ決めていないこと',
-        now.open,
-        (row, _) => nextRow(row, open, lead: behind(row)),
-        limit: 3,
-        indent: true,
-      ),
+      if (open == null || next == null) ...[
+        for (final (name, title, entries) in [
+          ('now-next', 'やること', now.next),
+          ('now-open', '検討中', now.open),
+          ('now-held', '保留中', now.held),
+        ])
+          if (entries.isNotEmpty) ...[
+            nextInset(
+              HubSection(
+                title,
+                key: Key('record-$name'),
+                count: entries.length,
+                size: look.small,
+              ),
+            ),
+            ...cutList(
+              name,
+              '見つかった$title',
+              entries,
+              (row, _) => personal(row),
+              limit: 4,
+              indent: true,
+            ),
+          ],
+      ] else ...[
+        ...cutList(
+          'now-next',
+          '見つかった次の一手',
+          now.next,
+          (row, _) => nextRow(row, next, lead: behind(row)),
+          limit: 4,
+          indent: true,
+        ),
+        ...cutList(
+          'now-open',
+          '見つかった、まだ決めていないこと',
+          now.open,
+          (row, _) => nextRow(row, open, lead: behind(row)),
+          limit: 3,
+          indent: true,
+        ),
+      ],
       ...cutList(
         'now-current',
         '見つかった現在地',

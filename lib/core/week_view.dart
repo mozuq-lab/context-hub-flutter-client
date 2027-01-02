@@ -77,7 +77,8 @@ class WeekView {
           closed.add(e);
         case RecordKind.work || RecordKind.action || RecordKind.question:
           break;
-        case RecordKind.idea ||
+        case RecordKind.history ||
+            RecordKind.idea ||
             RecordKind.knowledge ||
             RecordKind.round ||
             RecordKind.close ||
@@ -90,13 +91,15 @@ class WeekView {
         add(p, i);
       }
     }
-    for (final (i, day) in list.indexed) {
-      for (final r in repo.dayView(day).routines) {
-        rounds++;
-        add(
-          r.scope == unassignedScope ? null : repo.resolveProject(r.scope),
-          i,
-        );
+    if (!book.switched) {
+      for (final (i, day) in list.indexed) {
+        for (final r in repo.dayView(day).routines) {
+          rounds++;
+          add(
+            r.scope == unassignedScope ? null : repo.resolveProject(r.scope),
+            i,
+          );
+        }
       }
     }
     final rows = [

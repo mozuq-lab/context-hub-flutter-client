@@ -123,13 +123,13 @@ extension HubRecordPane on HubViewState {
   /// 片付けたこと・決めたこと。項目がいまの一覧にもあれば、項目の中身（[HubItemMore.closedDetail]）を、なければ、残っている記録だけを出す。
   /// 一覧にある項目が、別のときに片付けたものになっている（一覧の同期がまだ追いついていないなど）なら、押した方の記録を出す。
   PaneDetail _doneDetail(String id, DoneItem done, {FocusNode? close}) {
-    final item = done.item;
+    final item = c.workSwitching ? null : done.item;
     if (item != null && item.resolutionId == done.id) {
       return closedDetail(id, done.scope, item, close: close);
     }
     final project = repo.projects[done.scope],
         // 決めたことの一覧に載っていれば、プロジェクトの画面と同じ中身を出す。
-        listed = project == null
+        listed = c.workSwitching || project == null
             ? null
             : decisionDetail(project, decisionId(done.id), close: close);
     if (listed != null) {
@@ -146,19 +146,24 @@ extension HubRecordPane on HubViewState {
     final decision = done.decision, next = !done.question;
     return (
       id: id,
-      label: next ? '片付けたことの中身と操作' : '決めたことの中身と操作',
+      label: c.workSwitching
+          ? '旧版の記録'
+          : next
+          ? '片付けたことの中身と操作'
+          : '決めたことの中身と操作',
       parts: [
         paneHead(
           mark: next
               ? const RingMark(RingState.sent)
               : const DiamondMark(DiamondState.sent),
           text: decision?.chosen ?? done.text,
-          note:
-              '${nextOn(hubToday(done.at), hubToday())}${next
-                  ? '片付けた'
-                  : decision == null
-                  ? '決まった'
-                  : '決めた'}',
+          note: c.workSwitching
+              ? (decision == null ? '旧版の報告' : '旧版の決定（履歴）')
+              : '${nextOn(hubToday(done.at), hubToday())}${next
+                    ? '片付けた'
+                    : decision == null
+                    ? '決まった'
+                    : '決めた'}',
           close: close,
         ),
         ?placePart(done.scope),
