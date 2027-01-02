@@ -276,7 +276,8 @@ extension HubRecordFind on HubViewState {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 for (final tab in RecordTab.values)
-                  if (!tab.front)
+                  if (!tab.front &&
+                      (tab != RecordTab.history || c.workSwitching))
                     ChoiceChip(
                       key: Key('search-kind-${tab.name}'),
                       label: Text(tab.label),
@@ -647,6 +648,7 @@ extension HubRecordFind on HubViewState {
         }
         return (note: null, open: () => openRecord(entry.id));
       case 'item':
+        if (c.workSwitching) return null;
         final split = RecentEntry.splitItem(e.id);
         final item = split == null
             ? null

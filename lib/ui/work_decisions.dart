@@ -164,13 +164,7 @@ class _WorkHistoryState extends State<WorkHistory> {
             contentPadding: EdgeInsets.zero,
             title: Text(row.label),
             subtitle: Text('${row.text}\n${row.date}'),
-            onTap: row.decision != null
-                ? () => _detail(context, c, index, row.decision!)
-                : row.item != null
-                ? () => _item(context, c, row.item!)
-                : row.record != null
-                ? () => showWorkSource(context, row.record!)
-                : null,
+            onTap: workEventTap(context, c, index, row),
           ),
         if (rows.length > 6)
           TextButton(
@@ -182,21 +176,38 @@ class _WorkHistoryState extends State<WorkHistory> {
   }
 }
 
-Future<void> _item(BuildContext context, HubController c, WorkRow row) =>
-    showWorkItem(
-      context,
-      c,
-      row,
-      candidate: false,
-      decide:
-          row['kind'] == 'question' &&
-              row['legacy'] != true &&
-              const {'open', 'held', 'closed'}.contains(row['state'])
-          ? () => showWorkDecision(context, c, row)
-          : null,
-    );
+/// 本人の一覧と記録検索から、同じ世代の履歴・項目を開く。
+VoidCallback? workEventTap(
+  BuildContext context,
+  HubController c,
+  WorkHistoryIndex index,
+  WorkEvent row,
+) => row.decision != null
+    ? () => _detail(context, c, index, row.decision!)
+    : row.item != null
+    ? () => showPersonalItem(context, c, row.item!)
+    : row.record != null
+    ? () => showWorkSource(context, row.record!)
+    : null;
 
-String _state(WorkRow d) => switch (d['state']) {
+Future<void> showPersonalItem(
+  BuildContext context,
+  HubController c,
+  WorkRow row,
+) => showWorkItem(
+  context,
+  c,
+  row,
+  candidate: false,
+  decide:
+      row['kind'] == 'question' &&
+          row['legacy'] != true &&
+          const {'open', 'held', 'closed'}.contains(row['state'])
+      ? () => showWorkDecision(context, c, row)
+      : null,
+);
+
+String decisionStateLabel(WorkRow d) => switch (d['state']) {
   'withdrawn' => '撤回済み',
   'superseded' => '変更前',
   'active' => '現在の決定',
@@ -293,7 +304,7 @@ Future<void> _detail(
             ? oldReportLabel(report)
             : d['conclusion'] == null
             ? '旧版の判断（結論なし）'
-            : _state(d),
+            : decisionStateLabel(d),
       ),
       onClose: () => done(),
       content: SizedBox(
@@ -364,7 +375,9 @@ Future<void> _detail(
                 for (final other in sameSeries)
                   TextButton(
                     onPressed: () => done(other),
-                    child: Text('${_state(other)}　${other['conclusion']}'),
+                    child: Text(
+                      '${decisionStateLabel(other)}　${other['conclusion']}',
+                    ),
                   ),
               ],
               if (editable) ...[
@@ -417,7 +430,7 @@ Future<void> _detail(
       selection: selection,
     );
   }
-  if (action == 'question') return _item(context, c, question!);
-  if (action == 'review') return _item(context, c, review!);
+  if (action == 'question') return showPersonalItem(context, c, question!);
+  if (action == 'review') return showPersonalItem(context, c, review!);
   await _form(context, c, index, action as String, decision: d);
 }

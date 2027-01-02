@@ -18,7 +18,9 @@ import '../look/phrase_text.dart';
 import '../look/pick.dart';
 import '../look/row.dart' show HubRow;
 import '../look/text_width.dart';
+import '../work_decisions.dart';
 import 'columns.dart';
+import 'records_page.dart';
 import 'hub_view.dart';
 import 'next_candidates.dart' show doneWord;
 import 'next_pane.dart';
@@ -297,7 +299,7 @@ extension HubRecordRows on HubViewState {
   Widget closedRow(RecordEntry e, ColumnFrame frame, {required Key key}) {
     final look = HubLook.of(context),
         decided = e.kind == RecordKind.decided,
-        scope = e.done?.scope,
+        scope = e.places.firstOrNull,
         place = scope == null || scope == unassignedScope
             ? 'プロジェクト未定'
             : repo.dayPlaceTitle(scope),
@@ -327,6 +329,13 @@ extension HubRecordRows on HubViewState {
 
   /// [e]の中身を、右の欄（狭い画面では下から出る面）に出す。メモと作業の記録は「最近開いたもの」に残す。
   void openEntry(RecordEntry e, {required bool wide}) {
+    if (e.event case final event?) {
+      final index = book.workIndex;
+      if (index != null && book.find(e.id) == e) {
+        workEventTap(context, c, index, event)?.call();
+      }
+      return;
+    }
     final record = e.memo?.root ?? e.record;
     if (record != null && !record.pending) {
       c.rememberRecent('record', record.id, record.title);
@@ -416,13 +425,26 @@ extension HubRecordRows on HubViewState {
         written = e.writtenOn,
         file = m?.root.attachment;
     return [
-      if (recordKindName(e) case final kind? when kind != view.tab.label)
+      if (e.event case final event?) ...[
+        (event.label, false),
+        if (event.decision case final d? when d['conclusion'] != null)
+          (decisionStateLabel(d), false),
+        if (event.action == 'complete' &&
+            event.item?['state'] == 'open' &&
+            event.item?['repeat'] == null)
+          ('再開済み', false),
+      ] else if (c.workSwitching && e.kind == RecordKind.action)
+        ('足したやることの原文', false)
+      else if (c.workSwitching && e.kind == RecordKind.question)
+        ('足した問いの原文', false)
+      else if (recordKindName(e) case final kind? when kind != view.tab.label)
         (kind, false),
       if (e.reference && view.tab != RecordTab.reference) ('資料', false),
       for (final id in e.places)
         if (id != view.project && repo.projects[id] != null)
           (repo.projects[id]!.title, false),
-      if (e.done?.scope == unassignedScope) ('プロジェクト未定', false),
+      if ((e.done != null || e.event != null) && e.places.isEmpty)
+        ('プロジェクト未定', false),
       if (e.timed &&
           e.kind != RecordKind.idea &&
           e.kind != RecordKind.knowledge)
@@ -482,6 +504,8 @@ String? recordKindName(RecordEntry e) => switch (e.kind) {
   RecordKind.question => '足した問い',
   RecordKind.idea => 'アイデア',
   RecordKind.knowledge => '知識',
+  RecordKind.history =>
+    e.event?.label ?? (e.done?.decision == null ? '旧版の報告' : '旧版の決定（履歴）'),
   RecordKind.done => '片付けたこと',
   RecordKind.decided => '決めたこと',
   RecordKind.round => '繰り返しの回',

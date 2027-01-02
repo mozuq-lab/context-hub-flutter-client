@@ -16,6 +16,7 @@ import '../storage/basket_store.dart';
 import '../storage/recent_store.dart';
 import '../storage/item_op_store.dart';
 import '../storage/state_read_failures.dart';
+import '../core/record_list.dart' show RecordBook;
 import '../core/repository.dart';
 import '../core/work_screen.dart';
 import '../core/work_activation.dart';
@@ -247,6 +248,14 @@ class HubController extends ChangeNotifier {
   set repository(HubRepository? value) {
     _repository = value;
     _applyPins();
+    _syncRecordBook();
+  }
+
+  // 検索でも端末で確認した本人の一覧を使う。一式が届いていないときは旧項目に戻さない。
+  void _syncRecordBook() {
+    if (_repository case final repo?) {
+      RecordBook.useWork(repo, workSwitching ? work.view : null);
+    }
   }
 
   ReviewRepository? get review => repository?.review;

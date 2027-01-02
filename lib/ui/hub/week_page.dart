@@ -29,7 +29,7 @@ extension HubWeek on HubViewState {
 
   /// この7日間の動き。同じ記録と日付の間は、描き直しても数え直さない。
   WeekView get _week {
-    final key = (repo, hubToday());
+    final key = (book, hubToday());
     if (weekSeen case (final at, final week)? when at == key) return week;
     final week = WeekView.of(book, today: key.$2);
     weekSeen = (key, week);

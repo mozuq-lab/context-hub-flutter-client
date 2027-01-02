@@ -94,6 +94,7 @@ extension HubWorkSwitch on HubController {
     _workReady = false;
     final w = _work;
     if (w != null) _work = WorkState(w.view.readOnly(), w.pending, w.local);
+    _syncRecordBook();
   }
 
   /// 同時に複数の読み込みが終わっても、古い確認情報で新しい確認情報を上書きしない。
@@ -208,6 +209,8 @@ extension HubWorkSwitch on HubController {
         }
       } catch (_) {
         await hold().catchError((Object _) {});
+      } finally {
+        if (current()) _syncRecordBook();
       }
     });
     _switchQueue = done;

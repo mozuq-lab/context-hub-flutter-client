@@ -7,6 +7,10 @@ import 'next_list.dart';
 import 'parser.dart' show clip, plainInline, readableTitle;
 import 'people.dart';
 import 'repository.dart';
+import 'work_history.dart';
+import 'work_screen.dart';
+
+part 'record_work.dart';
 
 // 「記録」の画面の一覧。書いたメモ・AIの作業の記録・片付けたこと・決めたことを、1つの新しい順の一覧にまとめる。画面の部品は使わない。
 
@@ -19,6 +23,7 @@ enum RecordTab {
   idea('アイデア'),
   reference('資料'),
   work('AIの作業'),
+  history('項目の履歴', front: false),
   action('足したやること', front: false),
   edited('編集したもの', front: false),
   knowledge('知識', front: false),
@@ -42,9 +47,10 @@ enum RecordKind {
   idea,
   knowledge,
 
-  /// 片付けたことと、決めたこと。
+  /// 片付けたこと・決めたことと、過去の判断や報告などの履歴。
   done,
   decided,
+  history,
 
   /// 片付けた繰り返しの回・その日の締め・週次レビュー（日を選んだときだけ並べる）。
   round,
@@ -65,6 +71,7 @@ class RecordEntry {
     this.memo,
     this.record,
     this.done,
+    this.event,
     this.round,
     this.idea,
     this.shelved = false,
@@ -99,6 +106,10 @@ class RecordEntry {
   /// もとのメモが見つからないアイデアと、知識。
   final HubRecord? record;
   final DoneItem? done;
+
+  /// 本人の一覧にも残る操作。旧版だけに残った報告には[done]を使う。
+  final WorkEvent? event;
+  String get _eventWords => [text, ?question].join('\n');
   final DayRoutine? round;
 
   /// AIが、このメモから作ったアイデア。[shelved]は、本人がしまったか。
@@ -127,7 +138,8 @@ class RecordEntry {
       };
 
   /// 時刻を出せるか（出来事の日付のあるメモの時刻は、仮のもの）。
-  bool get timed => at != null && writtenOn == null;
+  bool get timed =>
+      at != null && writtenOn == null && (event == null || event!.at != null);
 
   /// [tab]に並べるか。
   bool inTab(RecordTab tab) => switch (tab) {
@@ -136,7 +148,9 @@ class RecordEntry {
       RecordKind.work,
       RecordKind.done,
       RecordKind.decided,
+      RecordKind.history,
     }.contains(kind),
+    RecordTab.history => event != null || kind == RecordKind.history,
     RecordTab.decided => kind == RecordKind.decided,
     RecordTab.done => kind == RecordKind.done || kind == RecordKind.round,
     RecordTab.memo => kind == RecordKind.memo,
@@ -227,6 +241,7 @@ class RecordNow {
   const RecordNow({
     required this.next,
     required this.open,
+    this.held = const [],
     required this.current,
     required this.projects,
     required this.inside,
@@ -237,8 +252,11 @@ class RecordNow {
   /// 自分の次の一手と、まだ決めていないこと。
   final List<NextRow> next, open;
 
-  /// [next]と[open]の、もとの一覧（行を描くのに使う）。
-  final ({NextList next, NextList open}) lists;
+  /// 本人が保留にした問い。検討中には数えない。
+  final List<NextRow> held;
+
+  /// 従来の画面で[next]と[open]を描くための一覧。切り替え後は本人の項目IDを使う。
+  final ({NextList next, NextList open})? lists;
 
   /// 現在地の文。
   final List<({HubProject project, NowEntry entry})> current;
@@ -251,6 +269,7 @@ class RecordNow {
   bool get isEmpty =>
       next.isEmpty &&
       open.isEmpty &&
+      held.isEmpty &&
       current.isEmpty &&
       projects.isEmpty &&
       people.isEmpty;
@@ -393,7 +412,23 @@ String? recordPlace(String body, List<String> tokens, {String shown = ''}) {
 
 /// 読み込んだVault（[repo]）の、「記録」の一覧。
 class RecordBook {
-  RecordBook._(this.repo);
+  RecordBook._(this.repo, [this._work]);
+  final WorkView? _work;
+  bool get switched => _work != null;
+  late final workIndex = _work?.screen == null
+      ? null
+      : WorkHistoryIndex(_work!.screen!);
+
+  /// 端末の切り替え確認が読み込みの後から届く。従来の画面と、本人の一覧の未着・更新を区別する。
+  static void useWork(HubRepository repo, WorkView? view) {
+    final old = _books[repo]?._work;
+    if ((old == null) == (view == null) &&
+        identical(old?.screen, view?.screen)) {
+      return;
+    }
+    _books[repo] = RecordBook._(repo, view);
+  }
+
   factory RecordBook.of(HubRepository repo) =>
       _books[repo] ??= RecordBook._(repo);
   static final _books = Expando<RecordBook>();
@@ -464,6 +499,10 @@ class RecordBook {
         ),
       );
     }
+    if (switched) {
+      out.addAll(_workEntries());
+      return _newest(out);
+    }
     // doneItemsは古い順。同じ日時のものが新しい順に並ぶよう、逆にたどる。
     for (final d in repo.doneItems.reversed) {
       out.add(_doneEntry(d));
@@ -513,7 +552,11 @@ class RecordBook {
     final chosen = d.decision?.chosen;
     return RecordEntry(
       id: 'done:${d.id}',
-      kind: d.question ? RecordKind.decided : RecordKind.done,
+      kind: switched
+          ? RecordKind.history
+          : d.question
+          ? RecordKind.decided
+          : RecordKind.done,
       text: plainInline(chosen ?? d.text),
       question: chosen == null ? null : plainInline(d.text),
       at: d.at,
@@ -553,7 +596,7 @@ class RecordBook {
       final day = e.day;
       if (day == null || day.compareTo(from) < 0) break;
       if (e.kind == RecordKind.memo) memos++;
-      if (e.done != null) done++;
+      if (e.kind == RecordKind.done || e.kind == RecordKind.decided) done++;
     }
     return (memos: memos, done: done);
   }
@@ -572,12 +615,18 @@ class RecordBook {
       _byIdea[recordId] ??
       _byId['record:$recordId'];
 
+  late final _workDays = _countWorkDays();
+
   /// 記録のある日（古い順。反映を待っているメモだけの日を含む）。
-  late final List<String> days = {
-    ...repo.dayDates,
-    for (final e in entries)
-      if (e.memo?.root.pending ?? false) ?e.day,
-  }.toList()..sort();
+  late final List<String> days =
+      switched
+            ? (_workDays.keys.toList()..sort())
+            : {
+                ...repo.dayDates,
+                for (final e in entries)
+                  if (e.memo?.root.pending ?? false) ?e.day,
+              }.toList()
+        ..sort();
 
   /// [day]の前と次の、記録のある日（なければnull）。
   ({String? previous, String? next}) around(String day) => (
@@ -587,6 +636,12 @@ class RecordBook {
 
   /// 月（YYYY-MM）の、日ごとの件数（反映を待っているメモを含む）。
   Map<String, int> dayCounts(String month) {
+    if (switched) {
+      return {
+        for (final d in _workDays.entries)
+          if (d.key.startsWith('$month-')) d.key: d.value,
+      };
+    }
     final out = repo.dayCounts(month);
     for (final e in entries) {
       if (e.memo?.root.pending ?? false) {
@@ -615,15 +670,16 @@ class RecordBook {
       ..._newest([
         for (final e in entries)
           if (e.day == day) e,
-        for (final (i, r) in view.routines.indexed)
-          RecordEntry(
-            id: 'round:$day:$i',
-            kind: RecordKind.round,
-            at: r.at,
-            text: plainInline(r.text),
-            places: r.scope == unassignedScope ? const [] : [r.scope],
-            round: r,
-          ),
+        if (!switched)
+          for (final (i, r) in view.routines.indexed)
+            RecordEntry(
+              id: 'round:$day:$i',
+              kind: RecordKind.round,
+              at: r.at,
+              text: plainInline(r.text),
+              places: r.scope == unassignedScope ? const [] : [r.scope],
+              round: r,
+            ),
       ]),
     ];
   }
@@ -677,6 +733,16 @@ class RecordBook {
         ? found.keys.toSet()
         : {for (final r in repo.search('', filter)) ?entryOf(r.id)};
     RecordHit? hit(RecordEntry e) {
+      if (e.event != null) {
+        if (q.tag != null ||
+            (project != null && !e.places.contains(project)) ||
+            (since != null && (e.at == null || e.at!.isBefore(since))) ||
+            q.words.length > 500 ||
+            _scoreText(e._eventWords, tokens) == 0) {
+          return null;
+        }
+        return plain(e);
+      }
       if (e.done != null) return finished.contains(e.id) ? plain(e) : null;
       if (e.memo case final m?) {
         // 条件は、もとのメモで見る（まだ届いていないメモは、選んだプロジェクトと日時で見る）。語は、いまの文で先に見る。編集を待って
@@ -719,9 +785,9 @@ class RecordBook {
           in wholes.isEmpty ? entries : _newest([...entries, ...wholes]))
         ?hit(e),
     ];
-    // 「すべて」では、足したやることは、上に出す「いまの状態」や、片付けたことに同じ文がないときだけ並べる。
+    // 従来の「すべて」では、足したやることは、上に出す「いまの状態」や、片付けたことに同じ文がないときだけ並べる。
     final above = nowOf(q, at: now),
-        spoken = tokens.isEmpty || q.tab != RecordTab.all
+        spoken = switched || tokens.isEmpty || q.tab != RecordTab.all
             ? const <String>{}
             : {
                 for (final h in hits)
@@ -741,6 +807,7 @@ class RecordBook {
       (older: final r?, entry: _, summary: _) => _score(r, tokens),
       (summary: final s?, entry: _, older: _) => _scoreText(s, tokens),
       _ => switch (h.entry) {
+        final e when e.event != null => _scoreText(e._eventWords, tokens),
         RecordEntry(done: final d?) => _scoreText(d.searchText, tokens),
         RecordEntry(memo: final m?) => _score(m.shown, tokens),
         RecordEntry(record: final r?) => _score(r, tokens),
@@ -810,27 +877,38 @@ class RecordBook {
     final only = project == null ? null : repo.resolveProject(project);
     bool has(String text) => _scoreText(text, tokens) > 0;
     bool here(String scope) => only == null || scope == only;
-    final lists = (
-          next: nextListOf(repo, now: at),
-          open: nextListOf(repo, section: 'open', now: at),
-        ),
+    final lists = switched
+            ? null
+            : (
+                next: nextListOf(repo, now: at),
+                open: nextListOf(repo, section: 'open', now: at),
+              ),
         seen = <String>{},
         next = [
-          for (final r in lists.next.rows)
-            if (!r.candidate &&
-                !r.reading &&
-                here(r.scope) &&
-                (has(r.text) || has(r.line)) &&
-                seen.add(r.id))
-              r,
+          if (lists == null)
+            ..._workNow('task', here, has)
+          else
+            for (final r in lists.next.rows)
+              if (!r.candidate &&
+                  !r.reading &&
+                  here(r.scope) &&
+                  (has(r.text) || has(r.line)) &&
+                  seen.add(r.id))
+                r,
         ],
         open = [
-          for (final r in lists.open.rows)
-            if (!r.reading &&
-                here(r.scope) &&
-                (has(r.text) || has(r.line)) &&
-                seen.add(r.id))
-              r,
+          if (lists == null)
+            ..._workNow('question', here, has)
+          else
+            for (final r in lists.open.rows)
+              if (!r.reading &&
+                  here(r.scope) &&
+                  (has(r.text) || has(r.line)) &&
+                  seen.add(r.id))
+                r,
+        ],
+        held = [
+          if (lists == null) ..._workNow('question', here, has, held: true),
         ],
         active = [
           for (final p in repo.orderedProjects)
@@ -846,14 +924,14 @@ class RecordBook {
               if (has(entry.text)) (project: p, entry: entry),
         ],
         shown = {
-          for (final r in [...next, ...open]) r.scope,
+          for (final r in [...next, ...open, ...held]) r.scope,
           for (final c in current) c.project.id,
         },
         named = [
           for (final p in active)
             if (only == null && has(p.title)) p,
         ],
-        inside = only != null
+        inside = switched || only != null
             ? const <String, HubRecord>{}
             : {
                 for (final r in repo.search(
@@ -872,6 +950,7 @@ class RecordBook {
     final result = RecordNow(
       next: next,
       open: open,
+      held: held,
       current: current,
       // 名前の当たったものを先に、行や現在地で示せていないものだけを後に足す。
       projects: [...named, ...rest],
