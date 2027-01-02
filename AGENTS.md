@@ -19,6 +19,14 @@
 - ネットワークへ接続するのは、「AIと考える」（本人が登録したAPIキーでClaude APIを呼ぶ。`lib/ai/`に閉じる）と、iPad版の本体の窓口とのやり取り（本人が入れたURLのMac miniだけ。`lib/remote/`に閉じる）だけで、ほかの機能から使わない。MacとAndroidでは`lib/remote/`を動かさない（`lib/main.dart`の`openVaultAccess`）。テストは偽の`ModelClient`・`HttpTransport`・`SecretStore`を使い、実APIを呼ばない（実際の呼び出しはモデル課金にあたる）。APIキーをVault・状態ファイル・ログ・エラー表示に出さない。
 - ツールが生成する設計・実装計画・途中レビュー・進捗ログなどの中間成果物は `.agent-work/` などのGit対象外領域へ保存し、コミットしません。`docs/superpowers/`・`docs/reviews/`・作業用の計画/判断ログも公開対象外です。README・利用手順・構成説明・現在の制限・最終的な検証状況は公開資料として整え、途中経過を残しません。 <!-- docs-check: skip -->
 
+## 本人の項目と切り替え
+
+比較用の画面はMac・Androidの一時Vaultで本人が設定から開きます。通常利用では `lib/core/work_activation.dart` と `lib/app/controller/work_switch.dart` で本体の宣言、世代、保存先別の本人確認を照合します。新旧の変更を同時に許可せず、未反映の依頼は残します。本体の [本人の項目の契約](https://github.com/mozuq-lab/context-hub/blob/5bcd334814c8b98bfd944897c8e76cb5d2885850/docs/work-items.md)を参照します。`lib/core/work_screen.dart` で画面一式を検査し、`work_change.dart` で対象・版と入力を確認します。`HubWork` は既存の保存確認を通して、機能宣言のある操作だけを `work-change` で送ります。比較用の依頼を通常メモへ変換したり、新旧両方へ送ったりしません。`test/work_sync_test.dart` では固定参照の本体による受領と再読込も確認します。
+
+比較用の一覧は `lib/ui/work_board.dart`、項目の確認・採否は `lib/ui/work_items.dart`、相談の送信前検査は `lib/core/work_advice.dart` に置きます。資料専用の依頼は `reference_only` が機能宣言にあるときだけ送ります。
+
+比較画面の決定と履歴は `lib/core/work_history.dart` と `lib/ui/work_decisions.dart` で扱います。本人の有効な結論は一覧のID順で読み、同じ受付を履歴の「すべて」に重ねません。旧版の判断を新たな決定として送り直しません。
+
 ## 使い方の説明の足し方
 
 - 機能の説明は、READMEではなく`docs/guide/`の場面ごとの文書（`write.md`・`next.md`など）に、`##`の見出し1つと本文で足す。同じ文書を、アプリの「使い方を探す」と各画面の「?」がそのまま読む（`pubspec.yaml`のassets、`lib/core/guide.dart`）。
@@ -147,7 +155,8 @@ scripts/verify.sh
 
 - `scripts/build.sh [all|macos|android]` で `artifacts/` へ生成する。`artifacts/` はGit対象外。
 - `make macos`・`make android` は上記スクリプトを呼び、`make verify` は基本検証を行う。Macはアプリに加えてZIPも生成する。`MACOS_BUILD_METHOD=project` ではFlutterの設定生成後、同じRelease設定でXcode projectをビルドする。
-- Androidは `.local-signing/context-hub-test.jks` にcheckout専用の検証鍵を作り、APK v2で署名する。鍵はGitへ含めない（`.gitignore` 済み）。
+- Androidの手元検証とPRでは `.local-signing/context-hub-test.jks` にcheckout専用の検証鍵を作り、APK v2で署名する。鍵はGitへ含めない（`.gitignore` 済み）。
+- Androidの公開と手動ビルドでは固定の署名鍵を使い、署名が確認できないときは停止する。リリース処理を変えたら `test/android_signing_test.dart` で署名・公開の条件と失敗時の停止を確かめる。本人の公開判断前は候補ブランチで `publish=false` を明示する。
 - Macはad-hoc署名で、`codesign --verify --deep --strict` で成果物を確認する。増分ビルドで外側の署名sealが古く残る場合は、Flutterのbuild出力をcleanしてから再生成する。署名identityやグローバル設定を変更して回避しない。
 - `make macos-signed` は実行時の環境変数`MACOS_SIGN_IDENTITY`で指定した証明書を使う。名義・Team ID・証明書hash・個人の絶対パスをコードや資料へ埋め込まない。frameworkから先に署名し、Release entitlementsとhardened runtimeを適用して検証する。タイムスタンプ取得失敗時は停止し、ローカル確認で省略するときだけ`MACOS_TIMESTAMP=none`を明示する。署名済み成果物には証明書の名義などが含まれる。
 - Macの公証、Intel Mac、Play公開は未対応。

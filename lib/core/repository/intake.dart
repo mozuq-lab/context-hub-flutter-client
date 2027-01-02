@@ -476,6 +476,7 @@ extension HubRepositoryIntake on HubRepository {
       try {
         final doc = parseMarkdown(e.value), m = doc.meta, id = m['request_id'];
         final kind = _intakeKindByOperation[m['operation']];
+        if (kind?.comparison == true) continue;
         if (m['schema_version'] != 1 ||
             id is! String ||
             !requestIdPattern.hasMatch(id) ||

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../core/happened.dart';
+import '../core/work_activation.dart';
+import '../core/work_sync.dart';
 import '../core/milestones.dart';
 import '../core/revisits.dart';
 import '../core/excerpts.dart';
@@ -24,6 +26,7 @@ import 'vault_access.dart';
 
 part 'capture/capture.dart';
 part 'capture/day_week.dart';
+part 'capture/work.dart';
 part 'capture/item_marks.dart';
 part 'capture/item_requests.dart';
 part 'capture/other_requests.dart';
@@ -108,7 +111,8 @@ final _uuid = RegExp(
 );
 
 class CaptureService {
-  CaptureService(this.access, this.location);
+  CaptureService(this.access, this.location, {this.protectItems = false});
+  final bool protectItems;
   final VaultAccess access;
   final VaultLocation location;
   static final _queues = Expando<_CaptureQueue>();
@@ -195,6 +199,10 @@ class CaptureService {
     'recent.json',
     'item-ops.json',
     'errors.json',
+    'work-cache.json',
+    'work-drafts.json',
+    workSwitchState,
+    'work-picks.json',
   };
   Future<List<String>> _journalNames() async => [
     for (final name in await access.listJournals())
@@ -313,8 +321,28 @@ class CaptureService {
     Future<Map<String, dynamic>> Function(String requestId)? stage,
     String? replaces,
     bool automatic = false,
+    String? workAction,
+    String? localDay,
     bool leave = false,
   }) async {
+    // 旧画面で開いたままの入力も、実際に書く種類を見て止める。メモ・資料は引き続き保存できる。
+    final operation = fields['operation'] as String?;
+    if (protectItems &&
+        (fields['kind'] == 'action' ||
+            (operation?.startsWith('item-') ?? false) ||
+            operation == 'answer-undo' &&
+                !AnswerKind.of(fields['answer_id']).dropped ||
+            const {
+              'candidate-decline',
+              'day-close',
+              'project-merge',
+              'project-unmerge',
+              'memo-split',
+            }.contains(operation) ||
+            operation == 'client-preferences' &&
+                preferenceGroupsOf(text)!.contains(todayGroup))) {
+      throw StateError(oldItemMessage);
+    }
     await _checkJournals();
     // 取り下げた依頼の操作IDで保存し直さない（消したファイルを書き直すと、取り下げが取り消される）。
     final requestOf = 'REQ-${operationId.replaceAll('-', '')}';
@@ -368,6 +396,8 @@ class CaptureService {
       'rootHash': digest(location.identity),
       'fingerprint': fingerprint,
       'rawHash': digest(raw),
+      'workAction': ?workAction,
+      'localDay': ?localDay,
       'occurredAt': occurredAt,
       // 書き直しなら、前の依頼を取り下げるまで残す（途中で止まっても続きを行えるように）。
       for (final MapEntry(:key, :value) in marks.entries)

@@ -69,12 +69,19 @@ extension _RecordTies on _RecordDetailState {
   Widget? _about() {
     final about = root.metadata['about_item'];
     if (about is! Map) return null;
-    final found = root.pending ? null : repo.itemOfNote(inputId),
+    // 切り替え後は旧項目に移動せず、メモを残したときの文だけを示す。
+    final found = root.pending || c.workSwitching
+            ? null
+            : repo.itemOfNote(inputId),
         text = found?.item.text ?? about['text'],
         kind = found?.item.section ?? about['section'];
     if (text is! String) return null;
-    final label =
-            '${kind == 'open' ? 'まだ決めていないこと' : '次の一手'}「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 80)}」',
+    final name = c.workSwitching
+            ? '記録したときの項目'
+            : kind == 'open'
+            ? 'まだ決めていないこと'
+            : '次の一手',
+        label = '$name「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 80)}」',
         go = widget.onItem;
     return _tie('この件', key: const Key('record-about-item'), [
       if (found != null && go != null)
@@ -85,7 +92,8 @@ extension _RecordTies on _RecordDetailState {
         )
       else ...[
         Text(label, style: HubLook.of(context).bodyStyle),
-        if (found == null && !root.pending) say('今の項目の一覧では見つかりませんでした。'),
+        if (found == null && !root.pending && !c.workSwitching)
+          say('今の項目の一覧では見つかりませんでした。'),
       ],
     ]);
   }

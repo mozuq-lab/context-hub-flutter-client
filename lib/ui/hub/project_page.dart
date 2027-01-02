@@ -16,6 +16,7 @@ import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../look/tap.dart';
 import '../look/text_width.dart';
+import '../work_board.dart';
 import 'columns.dart';
 import 'concern_section.dart';
 import 'confirm_groups.dart';
@@ -40,16 +41,15 @@ import 'someday_page.dart';
 
 /// プロジェクトの画面。
 ///
-/// まん中に、いまどうなっているか（現在地）・やること（次の一手）・決めることを上から並べ、決めたことと片付けたことを続ける。
-/// 右の欄には、AIが拾った候補・最近のメモ・数字などを添える（狭い画面では、まん中の列の続きに並べる）。
+/// 切り替え後は本人の一覧と同じ本文にする。右の欄には最近のメモ・数字などを添える（狭い画面では、まん中の列の続きに並べる）。
 /// ふだん使わない設定と読みものは、「…」の「このプロジェクトについて」にまとめる（project_about.dart）。
 extension HubProjectPage on HubViewState {
   static const _shelved = 'project-shelved';
 
-  /// 定義や状態を変える依頼を送れるか。[mergeable]は、統合と取り消しを依頼できるか（統合済みのプロジェクトでも、取り消しのために
-  /// 依頼できる）。
+  /// 定義や状態を変える依頼を送れるか。統合・取り消しは旧項目を移すため、切り替え前だけ依頼できる。
   ({bool editable, bool mergeable}) projectGate(HubProject project) {
     final open =
+        (!c.workSwitching || c.workActive) &&
         !c.loading &&
         !c.saving &&
         c.captureWarning == null &&
@@ -58,13 +58,19 @@ extension HubProjectPage on HubViewState {
         repo.projectDefinitionRequestIdFor(project.id) == null &&
         repo.projectAreaRequestIdFor(project.id) == null &&
         repo.projectMergeRequestIdFor(project.id) == null;
-    return (editable: open && !project.merged, mergeable: open);
+    return (
+      editable: open && !project.merged,
+      mergeable: open && !c.workSwitching,
+    );
   }
 
   Widget projectScreen(HubProject project, List<Widget> notices) {
     final now = hubNow(),
-        changes = c.changesSince(project, visit: true),
-        groups = ConfirmGroups(
+        work = c.workSwitching,
+        gate = projectGate(project),
+        changes = work ? null : c.changesSince(project, visit: true);
+    // 切り替え中は一式が未着でも旧項目に戻さない。従来の一覧は必要なときだけ組み立てる。
+    late final groups = ConfirmGroups(
           repo,
           now: now,
           picked: c.today.keys,
@@ -74,7 +80,6 @@ extension HubProjectPage on HubViewState {
         rows = list.inHand.toList(),
         later = [...list.routines, ...list.resting],
         someday = _somedayRows(project),
-        gate = projectGate(project),
         added = {
           project.id: {
             for (final i in changes?.added ?? const <SeenItem>[]) i.id,
@@ -88,23 +93,26 @@ extension HubProjectPage on HubViewState {
       added: added,
     );
     // 画面に並ぶ行（上から順）。
-    final all = [
-      ...draftRows(project),
-      ...currentRows(project),
-      ...groups.readings,
-      ...rows,
-      ...later,
-      ...someday,
-      ...groups.openRows,
-      ...groups.shelved,
-      ...list.candidates,
-    ];
+    final all = work
+        ? const <NextRow>[]
+        : [
+            ...draftRows(project),
+            ...currentRows(project),
+            ...groups.readings,
+            ...rows,
+            ...later,
+            ...someday,
+            ...groups.openRows,
+            ...groups.shelved,
+            ...list.candidates,
+          ];
     return columns(
       at: widget.page,
       rows: [for (final row in all) row.id],
       notices: notices,
       middle: (frame) {
-        final next = viewOf(list, frame), open = viewOf(groups.openList, frame);
+        final next = work ? null : viewOf(list, frame);
+        late final open = viewOf(groups.openList, frame);
         return [
           _head(project, frame),
           nextInset(_aims(project, editable: gate.editable)),
@@ -129,10 +137,26 @@ extension HubProjectPage on HubViewState {
                 padding: const EdgeInsets.only(top: 22),
                 child: nextInset(line),
               ),
-            currentPart(project, open, groups.readings),
-            _nextPart(project, rows, later, someday, next),
-            _openPart(project, groups, open, editable: gate.editable),
-            ?decisionsPart(project, next),
+            if (next == null) ...[
+              if (!c.workActive)
+                nextInset(
+                  Semantics(liveRegion: true, child: Text(c.workStatus)),
+                ),
+              if (c.work.view.screen != null)
+                nextInset(
+                  WorkBoard(
+                    c,
+                    key: ValueKey(project.id),
+                    projectId: project.id,
+                  ),
+                ),
+              ?concernsPart(project, editable: gate.editable),
+            ] else ...[
+              currentPart(project, open, groups.readings),
+              _nextPart(project, rows, later, someday, next),
+              _openPart(project, groups, open, editable: gate.editable),
+              ?decisionsPart(project, next),
+            ],
             // 狭い画面では、右の欄の代わりに、ここへ続ける。
             if (!frame.wide)
               for (final part in projectAside(
@@ -148,31 +172,34 @@ extension HubProjectPage on HubViewState {
                   child: part,
                 ),
           ],
-          for (final (i, part) in closedParts(project).indexed)
-            Padding(
-              key: ValueKey(('closed', part.key)),
-              padding: EdgeInsets.only(top: i == 0 ? 24 : 0),
-              child: part,
-            ),
+          if (!work)
+            for (final (i, part) in closedParts(project).indexed)
+              Padding(
+                key: ValueKey(('closed', part.key)),
+                padding: EdgeInsets.only(top: i == 0 ? 24 : 0),
+                child: part,
+              ),
         ];
       },
       side: ({required roomy}) => sidePane(
         nextPickedRow(),
-        today: list.today,
+        today: work ? hubToday(now) : list.today,
         roomy: roomy,
-        idleLabel: 'このプロジェクトの候補と最近のメモ',
+        idleLabel: work ? 'このプロジェクトの最近のメモと資料' : 'このプロジェクトの候補と最近のメモ',
         idle: () => nextStack(gap: 28, [
           if (project.merged)
             paneSay('統合済みのプロジェクトです。メモや候補は、統合先の画面に並びます。')
           else
             ...projectAside(
               project,
-              NextView(
-                list: list,
-                shape: HubRowShape.below,
-                added: added,
-                wide: true,
-              ),
+              work
+                  ? null
+                  : NextView(
+                      list: list,
+                      shape: HubRowShape.below,
+                      added: added,
+                      wide: true,
+                    ),
               editable: gate.editable,
             ),
         ]),
@@ -347,6 +374,7 @@ extension HubProjectPage on HubViewState {
     required bool wide,
   }) {
     final look = HubLook.of(context), today = hubToday(now);
+    final task = c.workSwitching ? 'やること' : '次の一手';
     Widget say(String text, {Key? key, Color? color}) => PhraseText(
       text,
       key: key,
@@ -379,12 +407,12 @@ extension HubProjectPage on HubViewState {
             ? 0
             : daysAgo(project.lastActivityAt!, now);
     return [
-      if (project.nowConflict case final conflict?)
+      if (project.nowConflict case final conflict? when !c.workSwitching)
         _conflict(project, conflict),
       for (final warning in problems)
         HubNote(late: warning != HubProject.notMade, children: [say(warning)]),
       // まとめが止まっている・同期の途中のときは、上の知らせだけにする。
-      if (project.beforeEdit && project.intact)
+      if (!c.workSwitching && project.beforeEdit && project.intact)
         HubNote(
           key: const Key('project-before-edit'),
           children: [say('編集したメモの内容は、まだここに出ていません。次の反映で変わります。')],
@@ -395,7 +423,7 @@ extension HubProjectPage on HubViewState {
           children: [
             say('「${into.title}」に統合済みです。'),
             small(
-              'このプロジェクトを指定したメモ・完了・日付は、統合先のものとして読みます。現在地と次の一手は、統合先で確認してください。',
+              'このプロジェクトを指定したメモ・完了・日付は、統合先のものとして読みます。現在地と$taskは、統合先で確認してください。',
             ),
             actions([
               FilledButton(
@@ -404,7 +432,7 @@ extension HubProjectPage on HubViewState {
                 child: const Text('統合先を開く'),
               ),
               // 取り消せるのは直接の統合先からだけ（本体と同じ）。
-              if (project.mergedInto == into.id)
+              if (!c.workSwitching && project.mergedInto == into.id)
                 HubLink(
                   '統合を取り消す',
                   key: const Key('project-unmerge'),
@@ -422,7 +450,7 @@ extension HubProjectPage on HubViewState {
           key: const Key('project-stale'),
           children: [
             say('$days日、動きがありません。'),
-            small('続けるなら、次の一手を1つ決めておくと動き出しやすくなります。'),
+            small('続けるなら、$taskを1つ決めておくと動き出しやすくなります。'),
             actions([
               OutlinedButton(
                 key: const Key('project-stale-rest'),

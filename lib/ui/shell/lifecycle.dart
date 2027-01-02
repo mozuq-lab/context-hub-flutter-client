@@ -103,7 +103,7 @@ extension _HubShellLifecycle on _HubShellState {
     } else if (action == 'guided') {
       await showGuided(context, c);
     } else if (action == 'action') {
-      if (canAddAction(c)) {
+      if (canAct) {
         await addAction();
       } else {
         notice(context, _HubShellState._noActionAdd);

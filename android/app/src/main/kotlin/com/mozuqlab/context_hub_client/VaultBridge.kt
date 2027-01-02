@@ -89,7 +89,7 @@ class VaultBridge(
     // Vault直下で読む生成物。共通方針と、本体が生成するふりかえり。
     private val rootFiles = listOf("POLICY.md", "REVIEW.md")
     // 操作journal以外の状態ファイル。保存先の設定、端末に残す書きかけのメモ、選んで深掘りの途中の状態。
-    private val nonJournalStates = setOf("settings.json", "drafts.json", "guided.json", "basket.json", "templates.json", "withdrawn.json", "recent.json", "item-ops.json", "errors.json")
+    private val nonJournalStates = setOf("settings.json", "drafts.json", "guided.json", "basket.json", "templates.json", "withdrawn.json", "recent.json", "item-ops.json", "errors.json", "work-cache.json", "work-picks.json", "work-drafts.json", "work-switch.json")
     // 端末に暗号化して置く秘密の名前。選んで深掘りで使うClaudeのAPIキーだけ。
     private val secretNames = setOf("anthropic-api-key")
     private val data = File(context.filesDir, "context-hub").canonicalFile.apply { mkdirs() }
@@ -817,10 +817,10 @@ class VaultBridge(
             }
             "readState" -> {
                 val file = stateFile(args["name"] as String)
-                return if (file.exists()) text(file.inputStream(), 65536) else null
+                return if (file.exists()) text(file.inputStream(), if (file.name == "work-cache.json") 1100000 else 65536) else null
             }
             "writeState" -> {
-                val raw = args["raw"] as String; require(raw.toByteArray().size <= 65536)
+                val raw = args["raw"] as String; require(raw.toByteArray().size <= (if (args["name"] == "work-cache.json") 1100000 else 65536))
                 writeFile(stateFile(args["name"] as String), raw, args["exclusive"] == true); return null
             }
         }

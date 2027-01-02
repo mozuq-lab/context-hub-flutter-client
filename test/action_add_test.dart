@@ -19,7 +19,6 @@ import 'package:context_hub_client/ui/hub/action_add.dart' show showActionAdd;
 import 'package:context_hub_client/ui/dialogs/capture_dialog.dart' show WriteWay;
 import 'package:context_hub_client/ui/hub/hub_view.dart' show HubView;
 import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
-import 'package:context_hub_client/ui/labels.dart' show dayChoiceLabel;
 import 'package:context_hub_client/ui/look/buttons.dart' show HubSegments;
 import 'package:context_hub_client/ui/look/select.dart' show HubSelect;
 import 'package:context_hub_client/ui/undo.dart' show wordsKept;
@@ -373,54 +372,64 @@ void main() {
     expect({for (final r in requestsOf(access)) r['request_id']}, hasLength(3));
   });
 
-  testWidgets('狭い画面の「書く」から、期日と繰り返しを付けて複数の行動をまとめて足す', (t) async {
-    final a = MemoryUIAccess(),
-        c = await sample(t, a, inboxFiles(), size: const Size(390, 900));
-    // やることを足す入口は、「書く」の中の切り替えにある（下のタブを増やさない）。
-    await openWrite(t, 1);
-    expect(find.byKey(const Key('memo-text')), findsOneWidget);
-    expect(submitText(t), '足す');
-    // 改行の種類によらず行に分け、表から貼り付けた行のタブは空白にする。空の行と同じ文面の行は数えない。
-    await t.enterText(
-      find.byKey(const Key('memo-text')),
-      '牛乳を買う\r\n\n 卵を買う \n牛乳を買う\nパンを\t買う',
-    );
-    await t.pumpAndSettle();
-    expect(submitText(t), '3件を足す');
-    await openWriteMore(t);
-    // プロジェクトを開いていなければ、決めない行動を最初に選んでおく。
-    expect(find.textContaining('プロジェクト未定の次の一手に載ります。'), findsOneWidget);
-    // 繰り返しは、期日を入れるまで選べない。
-    ChoiceChip chip(String key) => t.widget<ChoiceChip>(find.byKey(Key(key)));
-    expect(chip('action-repeat-week-1').onSelected, isNull);
-    await choose(t, 'action-due', 'action-due-1');
-    final tomorrow = addScheduleDays(hubToday(), 1);
-    // 0時から1日の区切りまでは、どの日かを添えて示す。
-    expect(dueShown(t), dayChoiceLabel('明日', tomorrow));
-    await tapShown(t, find.byKey(const Key('action-repeat-week-1')));
-    expect(chip('action-repeat-week-1').selected, isTrue);
-    await t.tap(find.byKey(const Key('action-submit')));
-    await t.pumpAndSettle();
-    final requests = requestsOf(a);
-    expect(requests, hasLength(3));
-    for (final r in requests) {
-      expect(r['kind'], 'action');
-      expect(r.containsKey('project'), isFalse);
-      expect(r['due'], tomorrow);
-      expect(r['repeat'], {'unit': 'week', 'every': 1});
-    }
-    expect(
-      [for (final raw in a.requests.values) parseMarkdown(raw).body.trim()],
-      ['牛乳を買う', '卵を買う', 'パンを 買う'],
-    );
-    expect(noticeText(t), startsWith('次の一手に3件を足しました。'));
-    // すべて保存できたので、次に開いた画面には何も戻さない。
-    expect(await c.leftLines(), isNull);
-    await openWrite(t);
-    expect(find.byKey(const Key('draft-restored')), findsNothing);
-    expect(typed(t, 'memo-text'), isEmpty);
-    expect(t.takeException(), isNull);
-  });
+  // 日本時間の0時から午前4時までは前日の続き。「明日」に日付を添え、年をまたぐときは年も示す。
+  for (final (at, label, tomorrow) in [
+    ('2026-12-31T23:59:59', '明日', '2027-01-01'),
+    ('2027-01-01T03:59:59', '明日（2027年1月1日）', '2027-01-01'),
+    ('2027-01-01T04:00:00', '明日', '2027-01-02'),
+    ('2027-01-02T03:59:59', '明日（1月2日）', '2027-01-02'),
+  ]) {
+    testWidgets('狭い画面の「書く」から、期日と繰り返しを付けて複数の行動をまとめて足す（$at）', (t) async {
+      final previous = hubNow;
+      addTearDown(() => hubNow = previous);
+      final now = DateTime.parse('$at+09:00');
+      hubNow = () => now;
+      final a = MemoryUIAccess(),
+          c = await sample(t, a, inboxFiles(), size: const Size(390, 900));
+      // やることを足す入口は、「書く」の中の切り替えにある（下のタブを増やさない）。
+      await openWrite(t, 1);
+      expect(find.byKey(const Key('memo-text')), findsOneWidget);
+      expect(submitText(t), '足す');
+      // 改行の種類によらず行に分け、表から貼り付けた行のタブは空白にする。空の行と同じ文面の行は数えない。
+      await t.enterText(
+        find.byKey(const Key('memo-text')),
+        '牛乳を買う\r\n\n 卵を買う \n牛乳を買う\nパンを\t買う',
+      );
+      await t.pumpAndSettle();
+      expect(submitText(t), '3件を足す');
+      await openWriteMore(t);
+      // プロジェクトを開いていなければ、決めない行動を最初に選んでおく。
+      expect(find.textContaining('プロジェクト未定の次の一手に載ります。'), findsOneWidget);
+      // 繰り返しは、期日を入れるまで選べない。
+      ChoiceChip chip(String key) => t.widget<ChoiceChip>(find.byKey(Key(key)));
+      expect(chip('action-repeat-week-1').onSelected, isNull);
+      await choose(t, 'action-due', 'action-due-1');
+      expect(dueShown(t), label);
+      await tapShown(t, find.byKey(const Key('action-repeat-week-1')));
+      expect(chip('action-repeat-week-1').selected, isTrue);
+      await t.tap(find.byKey(const Key('action-submit')));
+      await t.pumpAndSettle();
+      final requests = requestsOf(a);
+      expect(requests, hasLength(3));
+      for (final r in requests) {
+        expect(r['kind'], 'action');
+        expect(r.containsKey('project'), isFalse);
+        expect(r['due'], tomorrow);
+        expect(r['repeat'], {'unit': 'week', 'every': 1});
+      }
+      expect(
+        [for (final raw in a.requests.values) parseMarkdown(raw).body.trim()],
+        ['牛乳を買う', '卵を買う', 'パンを 買う'],
+      );
+      expect(noticeText(t), startsWith('次の一手に3件を足しました。'));
+      // すべて保存できたので、次に開いた画面には何も戻さない。
+      expect(await c.leftLines(), isNull);
+      await openWrite(t);
+      expect(find.byKey(const Key('draft-restored')), findsNothing);
+      expect(typed(t, 'memo-text'), isEmpty);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   testWidgets('反映待ちの行に、追加と一緒に選んだ期日と繰り返しを示す', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());

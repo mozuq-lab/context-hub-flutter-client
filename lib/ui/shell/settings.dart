@@ -110,6 +110,28 @@ extension _HubShellSettings on _HubShellState {
                   key: const Key('vault-counts'),
                 ),
               ),
+              if (has && c.workSwitching)
+                ListTile(
+                  key: const Key('work-settings'),
+                  leading: const Icon(Icons.checklist_outlined),
+                  title: const Text('本人の一覧'),
+                  subtitle: Text(c.workStatus),
+                  trailing: chevron,
+                  onTap: () => show('home'),
+                )
+              else if (has &&
+                  c.remote == null &&
+                  c.location?.handle != 'sample' &&
+                  c.workComparison)
+                ListTile(
+                  key: const Key('work-trial'),
+                  leading: const Icon(Icons.compare_outlined),
+                  title: const Text('比較用の一覧を試す'),
+                  subtitle: const Text('一時Vault専用'),
+                  trailing: chevron,
+                  enabled: !c.loading && !c.saving,
+                  onTap: () => openWorkTrial(context, c),
+                ),
               if (c.remote case final remote?
                   when c.location != null && c.location!.handle != 'sample')
                 ListTile(

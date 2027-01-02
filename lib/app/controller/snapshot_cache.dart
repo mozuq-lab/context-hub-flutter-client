@@ -113,6 +113,9 @@ extension HubControllerSnapshotCache on HubController {
       // 消せなかったときは設定を変えない（残っているのに、残さない設定に見せない）。
       try {
         await _forgetKeptSnapshot();
+        if (await access.readState('work-cache.json') != null) {
+          await access.writeState('work-cache.json', '{}');
+        }
       } catch (_) {
         keepSnapshot = before;
         _changed();

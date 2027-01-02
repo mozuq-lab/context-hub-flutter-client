@@ -64,6 +64,7 @@ class IntakeFeatures {
     this.dayCloseLimits,
     this.progressLimits,
     this.referenceTitleMax,
+    this.referenceBodyMax,
     this.itemReferenceLimits,
     this.attachmentLimits,
     this.archiveAfterDays,
@@ -260,6 +261,19 @@ class IntakeFeatures {
 
   /// 資料の名前の文字数の上限（`references.title_max_chars`）。対応前の本体はnull。
   final int? referenceTitleMax;
+
+  /// AIに読ませない資料専用保存。以前の「資料として保存」と区別する。
+  final int? referenceBodyMax;
+  bool get referenceOnly =>
+      operations.contains('capture') &&
+      captureKinds.contains('memo') &&
+      captureFields.containsAll({
+        'reference',
+        'reference_title',
+        'reference_only',
+      }) &&
+      referenceTitleMax != null &&
+      referenceBodyMax != null;
 
   /// 次の一手・未解決に添える資料の上限（`item_references`: 1項目の件数・名前の文字数・URLの文字数）。対応前の本体はnull。
   final ({int max, int titleMaxChars, int urlMaxChars})? itemReferenceLimits;
@@ -1053,6 +1067,12 @@ class IntakeFeatures {
         },
         referenceTitleMax: switch (m['references']) {
           {'title_max_chars': final int chars} when chars >= 1 => chars,
+          _ => null,
+        },
+        referenceBodyMax: switch (m['references']) {
+          {'memo_only': true, 'text_max_chars': final int chars}
+              when chars >= 1 && chars <= 100000 =>
+            chars,
           _ => null,
         },
         archiveAfterDays: switch (m['intake_archive']) {

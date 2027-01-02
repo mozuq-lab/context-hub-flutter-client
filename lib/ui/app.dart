@@ -14,6 +14,8 @@ import '../app/controller.dart';
 import 'views.dart';
 import 'preference_sync_view.dart';
 import 'guided_view.dart';
+import 'work_trial.dart';
+import 'work_items.dart' show addWorkItem;
 import 'japanese.dart';
 import '../core/models.dart';
 import '../core/capture_progress.dart';
@@ -409,7 +411,12 @@ class _HubShellState extends State<HubShell> {
   bool get canReload => canRefreshDisplay(c);
 
   /// 次の一手を追加できるか（メモを書ける状態で、本体が行動の追加に対応し、保存の途中でない）。
-  bool get canAct => canCompose && !c.saving && canAddAction(c);
+  bool get canAct =>
+      canCompose &&
+      !c.saving &&
+      (c.workSwitching
+          ? c.workActive && c.work.view.can('create')
+          : canAddAction(c));
   static const _noActionAdd = 'Mac miniの本体が次の一手を足す操作に対応していないか、足す先がありません。';
 
   /// 「書く」を開く。メモのほかに、やること・AIと考えるへも切り替えられる。[project]を渡すと、そのプロジェクトを選んでおく。
@@ -419,13 +426,14 @@ class _HubShellState extends State<HubShell> {
     project: project,
     openProject: openProject,
     onNavigate: show,
-    ways: true,
+    ways: !c.workSwitching,
   );
 
   /// 画面の外の入口（メモを書く画面・キーボード・アイコン長押し）から次の一手を足す。
   /// プロジェクトの画面からは、そのプロジェクトを最初に選んでおく。それ以外は、買い物のような単発のやることを足しやすいよう、プロジェクト未定を選んでおく。
-  Future<void> addAction() =>
-      showActionAdd(context, c, initialProject: openProject);
+  Future<void> addAction() => c.workSwitching
+      ? addWorkItem(context, c, openProject, 'task')
+      : showActionAdd(context, c, initialProject: openProject);
 
   /// 開いている画面のプロジェクト（その資料の画面も、同じプロジェクトとして扱う）。
   String? get openProject => switch (page.split(':')) {
@@ -553,10 +561,10 @@ class _HubShellState extends State<HubShell> {
       }
       return keyboard(
         Scaffold(
-          bottomNavigationBar: wide || !has ? null : tabBar(),
+          bottomNavigationBar: wide || !has || _workHome ? null : tabBar(),
           body: Row(
             children: [
-              if (wide && has)
+              if (wide && has && !_workHome)
                 SizedBox(
                   // 横向きのスマートフォンでは、切り欠きの分だけ広げる（中の印が縮まないように）。
                   width:
@@ -577,7 +585,7 @@ class _HubShellState extends State<HubShell> {
                   builder: (context) => MediaQuery.removePadding(
                     context: context,
                     // 左の端の余白は、左の並びが使っている。
-                    removeLeft: wide && has,
+                    removeLeft: wide && has && !_workHome,
                     // Androidの「戻る」は、開いている詳細を先に閉じる。
                     child: NavigatorPopHandler<Object?>(
                       onPopWithResult: (_) =>
@@ -613,6 +621,7 @@ class _HubShellState extends State<HubShell> {
   /// 本文の領域のいちばん下の画面。主な画面は、題名と操作を自分の見出しに出すので、上の帯を付けない。
   Widget _main({required bool wide, required bool has}) {
     final own = has && hubOwnHead(page), notices = _notices();
+    if (_workHome) wide = false;
     return Scaffold(
       appBar: own ? null : _bar(wide: wide, has: has),
       body: SafeArea(
@@ -726,6 +735,8 @@ class _HubShellState extends State<HubShell> {
       ),
   ];
 
+  bool get _workHome => c.workSwitching && (page == 'home' || page == 'next');
+
   Widget _body(List<Widget> notices, {required bool wide, required bool has}) =>
       Stack(
         fit: StackFit.expand,
@@ -750,6 +761,8 @@ class _HubShellState extends State<HubShell> {
                     ? (c.restoring || (c.loading && c.location != null)
                           ? _loadingView()
                           : _welcome())
+                    : _workHome
+                    ? WorkHome(c, write: canCompose ? write : null, open: show)
                     : page == 'settings'
                     ? BackTo(goBack, child: settingsView(wide: wide))
                     : HubView(

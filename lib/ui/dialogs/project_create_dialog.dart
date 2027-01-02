@@ -21,6 +21,10 @@ Future<bool> showProjectCreate(
   ActionSource? actionFrom,
 }) async {
   if (c.composing) return false;
+  if (c.workSwitching && actionFrom != null) {
+    notice(context, '先にプロジェクトを作成し、新しい一覧でやることを追加してください。');
+    return false;
+  }
   if (c.unconfirmed.isNotEmpty) {
     notice(context, uncertainFirst);
     return false;
@@ -87,8 +91,10 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
   }
 
   /// 本体が、作成と一緒に最初の次の一手を足すことに対応しているか。対応前の本体では欄を出さない。
-  bool get firstActionField =>
-      widget.controller.repository?.intakeFeatures.projectFirstAction ?? false;
+  // 入力中に切り替わっても書きかけの行動を消さず、送る直前に本体の状態をもう一度確認する。
+  late final bool firstActionField =
+      !widget.controller.workSwitching &&
+      (widget.controller.repository?.intakeFeatures.projectFirstAction ?? false);
 
   /// 本体が望む結果に対応していれば、その上限。対応前の本体ではnull（欄を出さない）。
   ({int maxChars, int maxLines})? get outcomeLimits =>

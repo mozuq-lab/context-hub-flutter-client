@@ -386,6 +386,9 @@ extension HubControllerProjectRequests on HubController {
       if (request.area != null && !parsed.intakeFeatures.areas) {
         throw StateError('Mac miniの本体が領域に対応していません。領域を空にするか、本体を更新してください。');
       }
+      if (workSwitching && request.firstAction.isNotEmpty) {
+        throw StateError('最初の一手は空にしてプロジェクトを作成し、新しい一覧でやることを追加してください。');
+      }
       // 最初の次の一手に対応していない本体へ送ると、作成の依頼ごと断られる。
       if (request.firstAction.isNotEmpty &&
           !parsed.intakeFeatures.projectFirstAction) {

@@ -114,7 +114,7 @@ extension HubControllerHomeState on HubController {
   /// 引き直せないので、いまの名前を送り直す。選び直したのではないので、ほかの端末で選んだものには負けるようにする。
   bool _syncToday() {
     final target = location;
-    if (target == null || repository == null) return false;
+    if (workSwitching || target == null || repository == null) return false;
     final stored = _today[target.identity];
     if (stored == null) return false;
     final next = today;
@@ -166,6 +166,7 @@ extension HubControllerHomeState on HubController {
       throw StateError('先にVaultを選んでください。');
     }
     await _loadSeen();
+    if (workSwitching) throw StateError(oldItemMessage);
     final identity = target.identity,
         before = Map<String, dynamic>.from(_today),
         version = _preferenceTime(todayGroup, identity),
@@ -323,7 +324,19 @@ extension HubControllerHomeState on HubController {
     final repo = repository;
     if (repo == null && loading) return;
     String? content;
-    if (repo != null) {
+    if (repo != null && workSwitching) {
+      // 旧形式の件数や本文を別の画面に残さない。表示するのは端末で確認済みの件数だけ。
+      final counts = workActive ? work.view.screen!['summary']['counts'] : null;
+      content = encodeHomeWidget({
+        'schema_version': 1,
+        'title': 'ContextHub',
+        'counts': counts == null
+            ? '一覧を確認してください'
+            : "やること ${counts['tasks']}件 · 検討中 ${counts['questions']}件",
+        'lines': const <String>[],
+        'footer': '本人の一覧',
+      });
+    } else if (repo != null) {
       try {
         content = encodeHomeWidget(
           homeWidgetContent(
@@ -396,7 +409,7 @@ extension HubControllerHomeState on HubController {
     if (repository == null && loading) return;
     final int count;
     try {
-      count = confirmCount;
+      count = workSwitching ? 0 : confirmCount;
     } catch (_) {
       // 件数を作れなくても、閲覧と操作は続ける。
       return;
