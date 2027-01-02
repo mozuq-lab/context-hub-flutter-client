@@ -21,7 +21,7 @@
 
 ## 本人の項目と切り替え
 
-比較用の画面はMac・Androidの一時Vaultで本人が設定から開きます。通常利用では `lib/core/work_activation.dart` と `lib/app/controller/work_switch.dart` で本体の宣言、世代、保存先別の本人確認を照合します。新旧の変更を同時に許可せず、未反映の依頼は残します。本体の [本人の項目の契約](https://github.com/mozuq-lab/context-hub/blob/5bcd334814c8b98bfd944897c8e76cb5d2885850/docs/work-items.md)を参照します。`lib/core/work_screen.dart` で画面一式を検査し、`work_change.dart` で対象・版と入力を確認します。`HubWork` は既存の保存確認を通して、機能宣言のある操作だけを `work-change` で送ります。比較用の依頼を通常メモへ変換したり、新旧両方へ送ったりしません。`test/work_sync_test.dart` では固定参照の本体による受領と再読込も確認します。
+比較用の画面はMac・Androidの一時Vaultで本人が設定から開きます。通常利用では `lib/core/work_activation.dart` と `lib/app/controller/work_switch.dart` で本体の宣言、世代、保存先別の本人確認を照合します。新旧の変更を同時に許可せず、未反映の依頼は残します。本体の [本人の項目の契約](https://github.com/mozuq-lab/context-hub/blob/ebfb0b7ba50429b7da4495a0eecf72ff8855182e/docs/work-items.md)を参照します。`lib/core/work_screen.dart` で画面一式を検査し、`work_change.dart` で対象・版と入力を確認します。`HubWork` は既存の保存確認を通して、機能宣言のある操作だけを `work-change` で送ります。比較用の依頼を通常メモへ変換したり、新旧両方へ送ったりしません。`test/work_sync_test.dart` では固定参照の本体による受領と再読込も確認します。
 
 比較用の一覧は `lib/ui/work_board.dart`、項目の確認・採否は `lib/ui/work_items.dart`、相談の送信前検査は `lib/core/work_advice.dart` に置きます。資料専用の依頼は `reference_only` が機能宣言にあるときだけ送ります。
 

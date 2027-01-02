@@ -131,11 +131,11 @@ void main() {
       ),
     );
     // まだ決めていないことは、ここには並べず、「確認」でまとめて見る。
-    expect(find.textContaining('Discord実機接続は承認後に確認する。'), findsNothing);
+    expect(find.textContaining('通知の実機接続は承認後に確認する。'), findsNothing);
     await openPage(tester, 'review');
     await tapShown(tester, key('confirm-group-open'));
     await settleRows(tester);
-    expect(find.textContaining('Discord実機接続は承認後に確認する。'), findsNWidgets(2));
+    expect(find.textContaining('通知の実機接続は承認後に確認する。'), findsNWidgets(2));
     expect(find.textContaining('設定画面を作る。'), findsNothing);
     await openPage(tester, 'next');
     await settleRows(tester);

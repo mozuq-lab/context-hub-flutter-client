@@ -39,7 +39,7 @@ Map<String, String> withDone(Map<String, String> files) => {
           'reason': '相手が印刷する',
           'resolution': 'RES-01KAXQZ0000000000000000005',
         },
-        'text': 'Discord実機接続は承認後に確認する。',
+        'text': '通知の実機接続は承認後に確認する。',
       },
       section: 'open',
     ),
@@ -48,7 +48,7 @@ Map<String, String> withDone(Map<String, String> files) => {
       'RES-01KAXQZ0000000000000000005',
       openKey,
       '2026-11-26T03:00:00Z',
-      {'action': 'resolve', 'text': 'Discord実機接続は承認後に確認する。'},
+      {'action': 'resolve', 'text': '通知の実機接続は承認後に確認する。'},
       section: 'open',
     ),
     itemRecord(
@@ -174,7 +174,7 @@ void main() {
       matching: find.textContaining(text, findRichText: true),
     );
     expect(inPane('PDFで出す'), findsWidgets);
-    expect(inPane('Discord実機接続は承認後に確認する。'), findsWidgets);
+    expect(inPane('通知の実機接続は承認後に確認する。'), findsWidgets);
     expect(inPane('相手が印刷する'), findsWidgets);
     // 一覧の項目は、まだ別のときの記録のまま（同期の途中など）。いまの中身へは、リンクで移る。
     await tapShown(tester, find.byKey(const Key('record-item')));

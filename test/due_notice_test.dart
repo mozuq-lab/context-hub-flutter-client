@@ -185,7 +185,7 @@ void main() {
     expect(notice.text, '過ぎたもの 1件 · 今日 1件（うち「まだ決めていないこと」の欄に1件）。この端末に同期済みの内容です');
     final all = '${notice.title}${notice.text}';
     expect(all, isNot(contains('サンプルの検索')));
-    expect(all, isNot(contains('Discord')));
+    expect(all, isNot(contains('通知の実機')));
     expect(all, isNot(contains('AI Context Hub')));
     expect(all, isNot(contains(projectId)));
     expect(dueNotice(const [], today), isNull);
