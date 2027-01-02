@@ -41,6 +41,7 @@ extension HubControllerHomeState on HubController {
           repository!,
           reflection: reflection,
           now: hubNow(),
+          workSwitching: workSwitching,
         ).length;
 
   // ---- この端末から保存したメモの進み具合（アプリを開いている間だけ。どこにも保存しない） ----

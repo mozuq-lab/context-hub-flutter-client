@@ -47,6 +47,7 @@ import 'someday_page.dart';
 import 'today_page.dart';
 import 'today_pick_page.dart';
 import 'week_page.dart';
+import 'work_page.dart';
 import 'week_review.dart';
 
 /// アプリの枠が持つ操作。[sync]は反映待ちの一覧、[look]は見た目と設定（どちらも、押したボタンの位置を渡す）、
@@ -878,6 +879,9 @@ class HubViewState extends State<HubView> {
       );
     }
     final page = widget.page;
+    if (c.workActive && (page == 'home' || page == 'next')) {
+      return workScreen(children);
+    }
     if (page == 'home') return todayScreen(children);
     if (page == 'review') return confirmScreen(children);
     if (page == 'candidates') return candidatesScreen(children);

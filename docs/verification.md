@@ -7,7 +7,9 @@
 - `test/work_cutover_test.dart` と `scripts/check_cutover.mjs` で固定した本体を動かし、変換前後の行動1・検討中1・有効な決定1、実績メモと未確認の問い1件、今日の選択と期日が重なる行動1件を含む一覧、端末からの完了、受領だけが先に届く場合、再受付、表示の切り戻しと復旧を照合します。完了後と復旧後は行動だけ0になります。
 - `test/work_activation_test.dart` で本体と端末の確認を分け、未対応・未反映・切り替え途中・オフライン・古い表示からの操作を試します。`test/work_past_test.dart` は狭い画面と広い画面、文字の拡大、以前の提案と印だけの項目を確認します。過去の未確認の事実は本体の `ctx work-reread history` で調べます。
 - `test/work_decisions_test.dart` は旧版の判断ごとの追記、結論を数える条件と履歴を検査します。通常利用時も、本人向けの補足や結論をAI用の出力には含めません。
-- `test/project_work_detail_test.dart` と `test/project_work_switch_test.dart` は、架空の展示会を本人の一覧、プロジェクト一覧、リンクから開きます。結論のない解決報告が決定に入らず履歴に1件残ること、有効な決定と完了履歴の操作、現在地の反映待ち、資料・目標・節目・懸念への入口を確認します。AndroidとmacOSのウィジェットテストで、開いたまま切り替えても端末の利用確認前と一時停止中は項目を変更できないことも確かめます。
+- `test/project_work_detail_test.dart` と `test/project_work_switch_test.dart` は、架空の展示会を「今日」のプロジェクト欄、プロジェクト一覧、リンクから開きます。結論のない解決報告が決定に入らず履歴に1件残ること、有効な決定と完了履歴の操作、現在地の反映待ち、資料・目標・節目・懸念への入口を確認します。AndroidとmacOSのウィジェットテストで、開いたまま切り替えても端末の利用確認前と一時停止中は項目を変更できないことも確かめます。
+- `test/work_navigation_test.dart`・`test/work_board_pages_test.dart`・`test/work_review_navigation_test.dart` では、画面幅に応じた移動、今日の選択順と期日、未所属を含む次の一手、AIの提案、切り替え中の操作制限を確認します。
+- `test/page_storage_regression_test.dart` では、履歴の開閉や一覧のスクロール後に別のプロジェクトを開いて戻り、元の画面の状態が別の画面に混ざらないことを確認します。
 
 ## 配布前に実機で確認すること
 

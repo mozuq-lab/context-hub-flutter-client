@@ -105,7 +105,7 @@ void main() {
 
   for (final detail in [true, false]) {
     for (final completed in [false, true]) {
-      final from = detail ? 'プロジェクト一覧' : '今日の本人の一覧';
+      final from = detail ? 'プロジェクト一覧' : '今日のプロジェクト欄';
       final count = completed ? 1 : 0;
       testWidgets('$fromから開いた展示会の決定は$count件。旧形式の解決報告は履歴だけに1件', (t) async {
         final (c, a) = await _start(t, active: true, completed: completed);
@@ -118,10 +118,10 @@ void main() {
           oldQuestion,
         );
         if (detail) {
-          await tapShown(t, find.widgetWithText(TextButton, 'プロジェクト'));
+          await openPage(t, 'projects');
           await tapShown(t, _key('all-project-gallery'));
         } else {
-          await tapShown(t, find.widgetWithText(ChoiceChip, '展示会'));
+          await tapShown(t, _key('work-project-gallery'));
         }
         expect(find.text('決めたこと（$count）'), findsOneWidget);
         expect(find.text('やること（${completed ? 0 : 1}）'), findsOneWidget);

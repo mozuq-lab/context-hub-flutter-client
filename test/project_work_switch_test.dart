@@ -124,7 +124,7 @@ void main() {
     expect(access.requests, isEmpty);
   });
 
-  testWidgets('本人の一覧から詳細へ進み、資料・目標・節目・懸念を開ける', (t) async {
+  testWidgets('今日から詳細へ進み、資料・目標・節目・懸念を開ける', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1360, 1380);
     addTearDown(t.view.reset);
@@ -134,8 +134,8 @@ void main() {
     await c.enableWork();
     await t.pumpWidget(ContextHubApp(controller: c));
     await t.pumpAndSettle();
-    await tapShown(t, find.text('プロジェクトの詳細を見る'));
-    expect(find.text('プロジェクトの詳細を見る'), findsNothing);
+    await tapShown(t, find.byKey(const Key('work-project-gallery')));
+    expect(find.byKey(const Key('work-project-gallery')), findsNothing);
     expect(find.text('決めたこと（0）'), findsOneWidget);
     await tapShown(t, find.text('資料・関連メモ'));
     expect(find.byKey(const Key('work-search')), findsOneWidget);
@@ -148,7 +148,7 @@ void main() {
     expect(access.requests, isEmpty);
   });
 
-  testWidgets('送った現在地の文を本人の一覧とプロジェクト詳細の両方で反映まで残す', (t) async {
+  testWidgets('送った現在地の文を今日とプロジェクト詳細の両方で反映まで残す', (t) async {
     final access = SeedAccess(projectWorkFixture());
     declare(access);
     final c = await open(access);
@@ -160,7 +160,7 @@ void main() {
     for (final page in ['home', 'project:gallery']) {
       c.openPage(page);
       await t.pumpAndSettle();
-      expect(find.text(text), findsOneWidget, reason: page);
+      expect(find.textContaining(text), findsOneWidget, reason: page);
       expect(find.textContaining('反映待ち'), findsWidgets);
     }
     expect(access.sent, hasLength(1));

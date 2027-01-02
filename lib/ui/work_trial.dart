@@ -85,6 +85,7 @@ class _TrialState extends State<_Trial> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
               child: ListView(
+                key: PageStorageKey(('work-trial', c.location?.identity)),
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (waiting) const LinearProgressIndicator(),
@@ -112,16 +113,33 @@ class _TrialState extends State<_Trial> {
   );
 }
 
+/// 切り替え中でも、以前の選択と未反映の入力は同じ場所で確認できるようにする。
+List<Widget> workNotices(HubController c) => [
+  if (c.workTodayMessage case final message?)
+    ExpansionTile(
+      key: const PageStorageKey('work-old-picks'),
+      title: const Text('以前の今日の選択'),
+      subtitle: Text(message),
+      children: [
+        for (final text in c.oldWorkPicks) ListTile(title: Text(text)),
+      ],
+    ),
+  for (final request in c.work.pending) _Pending(request, c),
+];
+
+Widget workCounts(BuildContext context, WorkRow screen) {
+  final counts = screen['summary']['counts'];
+  return Text(
+    "やること ${counts['tasks']}　検討中 ${counts['questions']}　決めたこと ${counts['decisions']}",
+    style: Theme.of(context).textTheme.titleMedium,
+  );
+}
+
 List<Widget> _contents(BuildContext context, HubController c) {
-  final state = c.work, screen = state.view.screen;
-  final counts = screen?['summary']['counts'];
+  final screen = c.work.view.screen;
   return [
-    if (counts != null)
-      Text(
-        "やること ${counts['tasks']}　検討中 ${counts['questions']}　決めたこと ${counts['decisions']}",
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-    for (final request in state.pending) _Pending(request, c),
+    if (screen != null) workCounts(context, screen),
+    ...workNotices(c),
     if (screen != null) ...[
       const SizedBox(height: 16),
       Text("業務日 ${screen['day']}"),
@@ -153,8 +171,13 @@ Future<void> confirmWorkSwitch(BuildContext context, HubController c) async {
 }
 
 /// 本体が切り替えを始めたら旧一覧と並べず、確認するまで閲覧だけにする。
-class WorkHome extends StatelessWidget {
-  const WorkHome(this.c, {required this.write, required this.open, super.key});
+class WorkSwitchPage extends StatelessWidget {
+  const WorkSwitchPage(
+    this.c, {
+    required this.write,
+    required this.open,
+    super.key,
+  });
   final HubController c;
   final VoidCallback? write;
   final ValueChanged<String> open;
@@ -166,7 +189,7 @@ class WorkHome extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1120),
         child: ListView(
-          key: const PageStorageKey('work-home'),
+          key: PageStorageKey(('work-switch', c.location?.identity)),
           padding: const EdgeInsets.all(16),
           children: [
             Wrap(
@@ -177,7 +200,7 @@ class WorkHome extends StatelessWidget {
                 Semantics(
                   header: true,
                   child: Text(
-                    c.workActive ? '本人の一覧' : '一覧の切り替え',
+                    '一覧の切り替え',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -220,23 +243,13 @@ class WorkHome extends StatelessWidget {
                 ),
               ],
             ),
-            if (!c.workActive)
-              Semantics(
-                liveRegion: true,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(c.workStatus),
-                ),
+            Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(c.workStatus),
               ),
-            if (c.workTodayMessage case final message?)
-              ExpansionTile(
-                title: const Text('以前の今日の選択'),
-                subtitle: Text(message),
-                children: [
-                  for (final text in c.oldWorkPicks)
-                    ListTile(title: Text(text)),
-                ],
-              ),
+            ),
             if (c.canEnableWork)
               FilledButton(
                 key: const Key('work-enable'),
@@ -289,6 +302,7 @@ class _Pending extends StatelessWidget {
     };
     return Card(
       child: ExpansionTile(
+        key: PageStorageKey(('work-pending', request.id)),
         title: Text(_actions[cmd['action']] ?? '本人の操作'),
         subtitle: Text(status),
         childrenPadding: const EdgeInsets.all(12),
@@ -311,8 +325,12 @@ class _Pending extends StatelessWidget {
                 cmd[key] is List
                     ? (cmd[key] as List).join('・')
                     : cmd[key].toString(),
+                key: PageStorageKey(('work-field', key)),
               ),
-          SelectableText(request.id),
+          SelectableText(
+            request.id,
+            key: const PageStorageKey('work-request-id'),
+          ),
           if (request.status == WorkStatus.refused)
             TextButton(
               onPressed: () async {

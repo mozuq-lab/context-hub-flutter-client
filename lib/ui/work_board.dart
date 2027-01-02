@@ -12,12 +12,21 @@ import 'work_items.dart';
 import 'work_decisions.dart';
 import 'work_support.dart';
 
+part 'work_board_pages.dart';
+
 /// 本人の一覧とプロジェクトの詳細で、同じ項目・決定・履歴と操作を使う。
 class WorkBoard extends StatefulWidget {
-  const WorkBoard(this.controller, {this.projectId, super.key});
+  const WorkBoard(this.controller, {this.projectId, this.page, super.key})
+    : assert(projectId == null || page == null),
+      assert(
+        page == null || page == 'home' || page == 'next' || page == 'review',
+      );
   final HubController controller;
 
-  /// 詳細では表示先を固定する。一覧でだけ今日・各プロジェクト・未所属を切り替える。
+  /// 通常の画面では今日・次の一手・確認のうち、そのページの本文だけを出す。
+  final String? page;
+
+  /// 詳細では表示先を固定する。比較・移行中の画面だけで所属を切り替える。
   final String? projectId;
   @override
   State<WorkBoard> createState() => _BoardState();
@@ -34,6 +43,32 @@ class _BoardState extends State<WorkBoard> {
   bool today = false;
   String pastQuery = '';
   final expanded = <String>{};
+
+  // 親の一覧の位置や別画面・別の所属の開閉状態を上書きしない。
+  PageStorageKey storage(String section, {String? scope}) => PageStorageKey((
+    'work-board',
+    c.location?.identity,
+    widget.page ??
+        (widget.projectId != null
+            ? 'project'
+            : today
+            ? 'today'
+            : 'comparison'),
+    widget.page == null && !today ? project : null,
+    section,
+    scope,
+  ));
+
+  @override
+  void didUpdateWidget(WorkBoard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.page != widget.page ||
+        oldWidget.projectId != widget.projectId) {
+      today = false;
+      expanded.clear();
+      pastQuery = '';
+    }
+  }
 
   void choose(String? id, {bool day = false}) => setState(() {
     selected = id;
@@ -67,7 +102,7 @@ class _BoardState extends State<WorkBoard> {
     ];
     if (folded) {
       return ExpansionTile(
-        key: ValueKey((name, project)),
+        key: storage(name),
         title: Text('$name ${entries.length}件'),
         children: content,
       );
@@ -101,6 +136,7 @@ class _BoardState extends State<WorkBoard> {
   Widget item(WorkRow row, {String? reasons}) {
     final id = row['item_id'];
     final labels = [
+      if (widget.page != null) owner(row['project_id']),
       if (row['legacy'] == true) '従来の項目・閲覧のみ',
       if (c.work.blocked(row)) '反映待ち',
       if (reasons != null)
@@ -139,6 +175,7 @@ class _BoardState extends State<WorkBoard> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (widget.page != null) Text(owner(r['project_id'])),
           Text(r['kind'] == 'task' ? '行動の候補・未検証' : '問いの候補・未検証'),
           if (title != null && title.isNotEmpty && title != r['quote'])
             Text(r['quote']),
@@ -185,7 +222,10 @@ class _BoardState extends State<WorkBoard> {
             if (current.lines.isEmpty)
               const Text('まだ記入していません')
             else
-              SelectableText(current.lines.join('\n')),
+              KeyedSubtree(
+                key: storage('current'),
+                child: SelectableText(current.lines.join('\n')),
+              ),
             ?current.waiting,
           ],
         ),
@@ -201,6 +241,7 @@ class _BoardState extends State<WorkBoard> {
   Widget tracked(WorkRow row) {
     final record = c.repository?.inputRecord(row['input_id']);
     final labels = [
+      if (widget.page != null) owner(row['project_id']),
       if (row['due'] != null) "期日 ${row['due']}",
       if (row['review_on'] != null) "見直す日 ${row['review_on']}",
       for (final mark in row['marks'])
@@ -229,14 +270,22 @@ class _BoardState extends State<WorkBoard> {
           "${r['title'] ?? ''} ${r['quote']}".toLowerCase().contains(pastQuery),
     );
     return ExpansionTile(
-      key: ValueKey(('past', project)),
+      key: storage('past'),
+      onExpansionChanged: (open) {
+        // 閉じると検索欄は破棄される。再び開いたときに空の欄で絞り込みだけを残さない。
+        if (!open && pastQuery.isNotEmpty) setState(() => pastQuery = '');
+      },
       title: const Text('過去の読み取り'),
       subtitle: Text('未確認の候補 ${past.length}件・返答は不要です'),
       children: [
-        TextField(
-          key: const Key('work-past-search'),
-          decoration: const InputDecoration(labelText: '過去の候補を検索'),
-          onChanged: (s) => setState(() => pastQuery = s.trim().toLowerCase()),
+        KeyedSubtree(
+          key: storage('past-search'),
+          child: TextField(
+            key: const Key('work-past-search'),
+            decoration: const InputDecoration(labelText: '過去の候補を検索'),
+            onChanged: (s) =>
+                setState(() => pastQuery = s.trim().toLowerCase()),
+          ),
         ),
         for (final (kind, title) in [
           ('question', '以前の問いの候補'),
@@ -253,16 +302,7 @@ class _BoardState extends State<WorkBoard> {
   }
 
   Widget side(HubProject? p) {
-    final gen = screen['generation'] as String;
-    bool belongs(WorkRow r) => r['project_id'] == project;
-    final pastIds = Set<String>.from(view['past_candidate_ids'] ?? const []);
-    final candidates = rows('candidates').where(belongs);
-    bool prior(WorkRow row) => pastIds.contains(row['candidate_id']);
-    final past = candidates.where(prior).toList();
-    final watching = rows('tracked').where(belongs).toList();
     final draft = p?.currentDraft;
-    final replies = rows('replies').where((r) => belongs(r['candidate']));
-    final changes = rows('changes').where(belongs).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -270,6 +310,7 @@ class _BoardState extends State<WorkBoard> {
             draft != null &&
             c.repository!.pendingCurrentOf(p.id) == null)
           ExpansionTile(
+            key: storage('draft'),
             title: Text('AIの下書きと根拠 ${draft.lines.length}件'),
             children: [
               for (final line in draft.lines) ...[
@@ -297,39 +338,8 @@ class _BoardState extends State<WorkBoard> {
                 ),
             ],
           ),
-        section(
-          'AIからの提案',
-          candidates.where((row) => !prior(row)).toList(),
-          proposal,
-          folded: true,
-        ),
-        if (watching.isNotEmpty)
-          section('以前から追っている項目', watching, tracked, folded: true),
-        if (past.isNotEmpty) pastReadings(past),
-        if (changes.isNotEmpty)
-          section('読み取りの変更', changes, proposal, folded: true),
-        for (final (name, states) in [
-          ('見送った候補', {'dismissed'}),
-          ('採用・関連付けた候補', {'accepted', 'linked'}),
-        ])
-          if (replies.any((r) => states.contains(r['state'])))
-            section(
-              name,
-              replies.where((r) => states.contains(r['state'])).toList(),
-              proposal,
-              folded: true,
-            ),
-        ListTile(
-          title: const Text('資料・関連メモ'),
-          leading: const Icon(Icons.library_books_outlined),
-          enabled: c.repository != null && !c.work.view.updating,
-          onTap: () => showWorkRecords(
-            context,
-            c,
-            project,
-            (cmd) => c.sendWork(cmd, gen),
-          ),
-        ),
+        ...proposals(allProjects: false),
+        recordsLink(project),
         WorkHistory(key: ValueKey(project), controller: c, projectId: project),
         if (p != null && widget.projectId == null)
           TextButton(
@@ -342,34 +352,11 @@ class _BoardState extends State<WorkBoard> {
 
   Widget projectBody() {
     final p = c.repository?.projects[project];
-    final index = WorkHistoryIndex(screen);
-    final review = summary['review']['items'] as List;
-    final held = index.held.where((r) => r['project_id'] == project);
     final main = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (p != null) current(p),
-        for (final (name, kind, add) in [
-          ('やること', 'task', '＋追加'),
-          ('検討中', 'question', '＋問い'),
-        ])
-          section(
-            name,
-            index.openItems(project, kind),
-            item,
-            add: add,
-            action: c.work.view.can('create')
-                ? () => addWorkItem(context, c, project, kind)
-                : null,
-          ),
-        for (final (name, due) in [('見直す', true), ('保留中', false)])
-          if (held.any((r) => review.contains(r['item_id']) == due))
-            section(
-              name,
-              held.where((r) => review.contains(r['item_id']) == due).toList(),
-              item,
-              folded: !due,
-            ),
+        ...personalSections(allProjects: false),
         const Divider(),
         WorkDecisions(controller: c, projectId: project),
       ],
@@ -433,7 +420,7 @@ class _BoardState extends State<WorkBoard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(c.shareWorkToday ? '本人の選択を共有' : '本人の選択はこの端末だけ'),
+        Text(c.shareWorkToday ? '今日の選択を共有' : '今日の選択はこの端末だけ'),
         section('今日', [for (final id in reasons.keys) items[id]!], (r) {
           final String id = r['item_id'];
           final n = ordered.indexOf(id);
@@ -480,22 +467,26 @@ class _BoardState extends State<WorkBoard> {
     );
   }
 
+  Set<String> get projectIds => <String>{
+    ...List<String>.from(view['project_ids']),
+    for (final key in [
+      'items',
+      'decisions',
+      'judgments',
+      'candidates',
+      'changes',
+      'tracked',
+    ])
+      for (final row in rows(key))
+        if (row['project_id'] != null) row['project_id'],
+    for (final reply in rows('replies'))
+      if (reply['candidate']['project_id'] case String id) id,
+  };
+
   @override
   Widget build(BuildContext context) {
+    if (widget.page case final page?) return pageBody(page);
     if (widget.projectId != null) return projectBody();
-    final ids = <String>{
-      ...List<String>.from(view['project_ids']),
-      for (final key in [
-        'items',
-        'decisions',
-        'judgments',
-        'candidates',
-        'changes',
-        'tracked',
-      ])
-        for (final row in rows(key))
-          if (row['project_id'] != null) row['project_id'],
-    };
     final count = [
       for (final key in ['conflicts', 'questions', 'replies', 'policies'])
         view['confirm'][key]['total'] as int,
@@ -514,7 +505,7 @@ class _BoardState extends State<WorkBoard> {
               selected: today,
               onSelected: (_) => choose(project, day: true),
             ),
-            for (final id in [...ids, null])
+            for (final id in [...projectIds, null])
               ChoiceChip(
                 label: Text(
                   id == null ? '未所属' : c.repository?.projects[id]?.title ?? id,

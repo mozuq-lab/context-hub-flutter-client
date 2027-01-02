@@ -152,7 +152,7 @@ extension _Sources on _ItemState {
       }
     }
     for (final (key, label) in [('references', '資料'), ('notes', 'メモ')]) {
-      for (final ref in records(marks[key])) {
+      for (final (i, ref) in records(marks[key]).indexed) {
         final id = ref['input_id'] ?? ref['id'];
         final record = id is String ? c.repository?.inputRecord(id) : null;
         if (record != null) {
@@ -161,7 +161,10 @@ extension _Sources on _ItemState {
             child: Text(join([label, ref['title'] ?? record.title])),
           );
         } else {
-          yield SelectableText(join([label, ref['title'], id, ref['url']]));
+          yield SelectableText(
+            join([label, ref['title'], id, ref['url']]),
+            key: PageStorageKey(('work-reference', key, i)),
+          );
         }
       }
     }
@@ -187,6 +190,7 @@ extension _Sources on _ItemState {
           event['note'],
           event['id'],
         ]),
+        key: PageStorageKey(('work-event', event['id'])),
       );
     }
   }
@@ -194,11 +198,14 @@ extension _Sources on _ItemState {
   Iterable<Widget> sources() sync* {
     if (!widget.candidate && row['legacy_marks'] is WorkRow) {
       final marks = row['legacy_marks'] as WorkRow;
-      yield ExpansionTile(
-        key: const Key('work-legacy-marks'),
-        title: const Text('移行時の印と経緯'),
-        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        children: legacyMarks(marks).toList(),
+      yield KeyedSubtree(
+        key: PageStorageKey(('work-legacy-marks', vault, row['item_id'])),
+        child: ExpansionTile(
+          key: const Key('work-legacy-marks'),
+          title: const Text('移行時の印と経緯'),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          children: legacyMarks(marks).toList(),
+        ),
       );
     }
     final refs = widget.candidate
